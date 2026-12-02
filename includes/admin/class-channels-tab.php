@@ -390,21 +390,21 @@ class Channels_Tab {
 		if ( $channel->supports( 'test_message' ) ) {
 			// translators: %s: Label of the channel.
 			$action_name           = sprintf( __( 'Send test to %s', 'wp-updates-notifier' ), $label );
-			$items['sc-wpun-test'] = sc_wpun_channel_action_form( self::TEST_ACTION, $id, __( 'Send test', 'wp-updates-notifier' ), $action_name );
+			$items['sc-wpun-test'] = self::action_form( self::TEST_ACTION, $id, __( 'Send test', 'wp-updates-notifier' ), $action_name );
 		}
 		if ( ! $code_defined ) {
 			// translators: %s: Label of the channel.
 			$action_name                = sprintf( __( 'Duplicate %s', 'wp-updates-notifier' ), $label );
-			$items['sc-wpun-duplicate'] = sc_wpun_channel_action_form( self::DUPLICATE_ACTION, $id, __( 'Duplicate', 'wp-updates-notifier' ), $action_name );
+			$items['sc-wpun-duplicate'] = self::action_form( self::DUPLICATE_ACTION, $id, __( 'Duplicate', 'wp-updates-notifier' ), $action_name );
 			if ( ! $external_flag ) {
 				if ( $instance->is_enabled() ) {
 					// translators: %s: Label of the channel.
 					$action_name             = sprintf( __( 'Disable %s', 'wp-updates-notifier' ), $label );
-					$items['sc-wpun-toggle'] = sc_wpun_channel_action_form( self::TOGGLE_ACTION, $id, __( 'Disable', 'wp-updates-notifier' ), $action_name );
+					$items['sc-wpun-toggle'] = self::action_form( self::TOGGLE_ACTION, $id, __( 'Disable', 'wp-updates-notifier' ), $action_name );
 				} else {
 					// translators: %s: Label of the channel.
 					$action_name             = sprintf( __( 'Enable %s', 'wp-updates-notifier' ), $label );
-					$items['sc-wpun-toggle'] = sc_wpun_channel_action_form( self::TOGGLE_ACTION, $id, __( 'Enable', 'wp-updates-notifier' ), $action_name );
+					$items['sc-wpun-toggle'] = self::action_form( self::TOGGLE_ACTION, $id, __( 'Enable', 'wp-updates-notifier' ), $action_name );
 				}
 			}
 			// translators: %s: Label of the channel.
@@ -468,6 +468,34 @@ class Channels_Tab {
 			$html .= '<span class="' . esc_attr( (string) $class ) . '">' . $item . ( $class === $last ? '' : ' | ' ) . '</span>';
 		}
 		echo '<div class="row-actions">' . $html . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Free's items are escaped where they are built; filtered items are escaped by whoever adds them.
+	}
+
+	/**
+	 * A button in a small form posting to admin-post.php, styled as a link.
+	 *
+	 * The security token is tied to the action and the instance, and has no id attribute, so rows do not
+	 * repeat one. Add-ons reach it through sc_wpun_channel_action_form().
+	 *
+	 * @internal
+	 *
+	 * @param string $action The admin-post action.
+	 * @param string $id     Instance id.
+	 * @param string $text   Button text.
+	 * @param string $name   Accessible name of the button, including the label of the instance.
+	 *
+	 * @return string The escaped markup.
+	 */
+	public static function action_form( string $action, string $id, string $text, string $name ): string {
+		ob_start();
+		?>
+		<form class="sc-wpun-row-action" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+			<input type="hidden" name="action" value="<?php echo esc_attr( $action ); ?>" />
+			<input type="hidden" name="id" value="<?php echo esc_attr( $id ); ?>" />
+			<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( $action . '_' . $id ) ); ?>" />
+			<button type="submit" class="button-link" aria-label="<?php echo esc_attr( $name ); ?>"><?php echo esc_html( $text ); ?></button>
+		</form>
+		<?php
+		return (string) ob_get_clean();
 	}
 
 	/**
@@ -593,29 +621,16 @@ class Channels_Tab {
 	}
 
 	/**
-	 * Check the capability and the nonce of a row action.
-	 *
-	 * @param string $action The admin-post action, which is also the first part of the nonce action.
-	 *
-	 * @return string|null The instance id the request is about; null if the user may not do this or the nonce is not valid.
-	 */
-	private function authorise( string $action ): ?string {
-		return self::verify_posted( $action );
-	}
-
-	/**
 	 * Check the capability, the posted id and the security token of a row action.
 	 *
-	 * It does not look the instance up. Free's handlers say so with a notice when it is gone; add-ons use
-	 * sc_wpun_verify_channel_action(), which also checks that.
-	 *
-	 * @internal
+	 * It does not look the instance up. Free's handlers say so with a notice when it is gone; verify_listed(),
+	 * behind sc_wpun_verify_channel_action(), also checks that.
 	 *
 	 * @param string $action The admin-post action, which is also the first part of the token action.
 	 *
 	 * @return string|null The posted id; null if the user may not do this, no id was posted or the token is not valid.
 	 */
-	public static function verify_posted( string $action ): ?string {
+	private function authorise( string $action ): ?string {
 		if ( ! current_user_can( Settings_Page::capability() ) || ! isset( $_POST['id'] ) || ! is_string( $_POST['id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only used to find the nonce action.
 			return null;
 		}
@@ -626,6 +641,21 @@ class Channels_Tab {
 		}
 
 		return $id;
+	}
+
+	/**
+	 * Check a posted row action as authorise() does, and that the id names a listed instance.
+	 *
+	 * @internal
+	 *
+	 * @param string $action The admin-post action, which is also the first part of the token action.
+	 *
+	 * @return string|null The instance id; null if the request is not allowed or the instance is not listed.
+	 */
+	public function verify_listed( string $action ): ?string {
+		$id = $this->authorise( $action );
+
+		return null !== $id && isset( $this->form->listed()[ $id ] ) ? $id : null;
 	}
 
 	/**

@@ -449,26 +449,11 @@ if ( ! function_exists( 'sc_wpun_channel_action_form' ) ) { // coverage-ignore -
 	 * @return string The markup, escaped.
 	 */
 	function sc_wpun_channel_action_form( string $action, string $instance_id, string $text, string $accessible_name ): string {
-		$own = array(
-			\WPUN\Admin\Channels_Tab::TEST_ACTION,
-			\WPUN\Admin\Channels_Tab::TOGGLE_ACTION,
-			\WPUN\Admin\Channels_Tab::DUPLICATE_ACTION,
-			\WPUN\Admin\Channels_Tab::DELETE_ACTION,
-		);
-		if ( 0 === strpos( $action, 'sc_wpun_' ) && ! in_array( $action, $own, true ) ) {
+		if ( 0 === strpos( $action, 'sc_wpun_' ) ) {
 			_doing_it_wrong( __FUNCTION__, esc_html__( 'Actions that start with sc_wpun_ belong to WP Updates Notifier. Use the prefix of your own add-on.', 'wp-updates-notifier' ), '3.0.0' );
 		}
 
-		ob_start();
-		?>
-		<form class="sc-wpun-row-action" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
-			<input type="hidden" name="action" value="<?php echo esc_attr( $action ); ?>" />
-			<input type="hidden" name="id" value="<?php echo esc_attr( $instance_id ); ?>" />
-			<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( $action . '_' . $instance_id ) ); ?>" />
-			<button type="submit" class="button-link" aria-label="<?php echo esc_attr( $accessible_name ); ?>"><?php echo esc_html( $text ); ?></button>
-		</form>
-		<?php
-		return (string) ob_get_clean();
+		return \WPUN\Admin\Channels_Tab::action_form( $action, $instance_id, $text, $accessible_name );
 	}
 }
 
@@ -498,12 +483,7 @@ if ( ! function_exists( 'sc_wpun_verify_channel_action' ) ) { // coverage-ignore
 	 * @return string|null The instance id; null if the request is not allowed or the instance does not exist.
 	 */
 	function sc_wpun_verify_channel_action( string $action ): ?string {
-		$id = \WPUN\Admin\Channels_Tab::verify_posted( $action );
-		if ( null === $id || ! isset( sc_wpun()->channel_form()->listed()[ $id ] ) ) {
-			return null;
-		}
-
-		return $id;
+		return sc_wpun()->channels_tab()->verify_listed( $action );
 	}
 }
 

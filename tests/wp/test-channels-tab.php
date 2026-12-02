@@ -1024,7 +1024,7 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
-	 * An action that starts with sc_wpun_ and is not free's is flagged; free's own are not.
+	 * An action that starts with sc_wpun_ is flagged, and the markup is still returned.
 	 */
 	public function test_channel_action_form_flags_the_plugin_prefix() {
 		$this->setExpectedIncorrectUsage( 'sc_wpun_channel_action_form' );
@@ -1034,13 +1034,13 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
-	 * Free's own actions do not trigger the notice.
+	 * An action with the add-on's own prefix is not flagged, and gives the same markup as free's own items.
 	 */
-	public function test_channel_action_form_accepts_free_actions() {
-		foreach ( array( Channels_Tab::TEST_ACTION, Channels_Tab::TOGGLE_ACTION, Channels_Tab::DUPLICATE_ACTION, Channels_Tab::DELETE_ACTION ) as $action ) {
-			$this->assertStringContainsString( $action, sc_wpun_channel_action_form( $action, 'email', 'Go', 'Go Email' ) );
-		}
-		$this->assertStringContainsString( 'myaddon_x', sc_wpun_channel_action_form( 'myaddon_x', 'email', 'Go', 'Go Email' ) );
+	public function test_channel_action_form_accepts_other_prefixes() {
+		$this->assertSame(
+			Channels_Tab::action_form( 'myaddon_x', 'email', 'Go', 'Go Email' ),
+			sc_wpun_channel_action_form( 'myaddon_x', 'email', 'Go', 'Go Email' )
+		);
 	}
 
 	/**
