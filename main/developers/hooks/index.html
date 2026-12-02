@@ -643,6 +643,8 @@
       
         
       
+        
+      
     
     
     
@@ -852,6 +854,34 @@
     
   
     Settings groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin-screens/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Admin screens
   
 
     
@@ -1683,6 +1713,17 @@
     <span class="md-ellipsis">
       
         sc_wpun_capability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sc_wpun_channel_row_actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_channel_row_actions
       
     </span>
   </a>
@@ -4146,6 +4187,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sc_wpun_channel_row_actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_channel_row_actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#sc_wpun_settings_tab_icons" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6327,6 +6379,63 @@ sites in. Lower it to a capability that users who manage the network have, or le
 </tbody>
 </table>
 <p>Fired in <code>includes/admin/class-settings-page.php</code>.</p>
+<h3 id="sc_wpun_channel_row_actions"><code>sc_wpun_channel_row_actions</code><a class="headerlink" href="#sc_wpun_channel_row_actions" title="Permanent link">&para;</a></h3>
+<p><em>Filter</em>, since 3.0.0</p>
+<p>Filters the actions of a row of the Channels tab.</p>
+<p>Each value is markup, escaped by whoever adds it. An action that changes something must be a form
+that posts with a security token, built with sc_wpun_channel_action_form(), never a plain link.
+The array order is the display order. A key becomes the class of the item, after
+sanitize_html_class(). A non-string value, or a key that is empty after that, is dropped.</p>
+<p>Example:</p>
+<div class="highlight"><pre><span></span><code><span class="x">add_filter(</span>
+<span class="x">    'sc_wpun_channel_row_actions',</span>
+<span class="x">    function ( $actions, $instance, $channel, $row ) {</span>
+<span class="x">        if ( ! $row['code_defined'] ) {</span>
+<span class="x">            $actions['myaddon-reset'] = sc_wpun_channel_action_form(</span>
+<span class="x">                'myaddon_reset',</span>
+<span class="x">                $instance-&gt;get_id(),</span>
+<span class="x">                __( 'Reset log', 'myaddon' ),</span>
+<span class="x">                sprintf( __( 'Reset the log of %s', 'myaddon' ), $instance-&gt;get_label() )</span>
+<span class="x">            );</span>
+<span class="x">        }</span>
+<span class="x">        return $actions;</span>
+<span class="x">    },</span>
+<span class="x">    10,</span>
+<span class="x">    4</span>
+<span class="x">);</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$actions</code></td>
+<td><code>array&lt;string, string&gt;</code></td>
+<td>Markup of each action, keyed by a class name. Free's keys, in order: edit, sc-wpun-test, sc-wpun-duplicate, sc-wpun-toggle, trash.</td>
+</tr>
+<tr>
+<td><code>$instance</code></td>
+<td><code>Channel_Instance</code></td>
+<td>The instance of the row.</td>
+</tr>
+<tr>
+<td><code>$channel</code></td>
+<td><code>Channel</code></td>
+<td>Its module.</td>
+</tr>
+<tr>
+<td><code>$row</code></td>
+<td><code>array{code_defined: bool, external: bool}</code></td>
+<td>Whether the instance is defined in code, and whether an external source sets <code>enabled</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Fired in <code>includes/admin/class-channels-tab.php</code>.</p>
 <h3 id="sc_wpun_settings_tab_icons"><code>sc_wpun_settings_tab_icons</code><a class="headerlink" href="#sc_wpun_settings_tab_icons" title="Permanent link">&para;</a></h3>
 <p><em>Filter</em>, since 3.0.0</p>
 <p>Filters the icons of the tabs of the settings screen.</p>
