@@ -1015,6 +1015,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sc_wpun_update_check_failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_update_check_failed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3460,6 +3471,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sc_wpun_update_check_failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_update_check_failed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4434,6 +4456,28 @@ no details: the name is the installed one, if there is one, and <code>get_notifi
 <td><code>$instance</code></td>
 <td><code>Channel_Instance</code></td>
 <td>The channel instance that reported it.</td>
+</tr>
+</tbody>
+</table>
+<p>Fired in <code>includes/class-update-checker.php</code>.</p>
+<h3 id="sc_wpun_update_check_failed"><code>sc_wpun_update_check_failed</code><a class="headerlink" href="#sc_wpun_update_check_failed" title="Permanent link">&para;</a></h3>
+<p><em>Action</em>, since 3.0.0</p>
+<p>Fires when the update check could not get fresh update data from WordPress.org.</p>
+<p>Runs after the lookup and before the notification is built. The check goes on with the update
+data WordPress already had. A part WordPress did not ask about, because its data was recent, is never listed.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$failed</code></td>
+<td><code>array&lt;string, string&gt;</code></td>
+<td>What failed, by part (<code>core</code>, <code>plugins</code>, <code>themes</code>): a short error code such as <code>http_request_failed</code>, <code>http_500</code> or <code>invalid_response</code>, never a URL or a message from the HTTP API.</td>
 </tr>
 </tbody>
 </table>
