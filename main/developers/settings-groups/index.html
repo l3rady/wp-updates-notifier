@@ -2830,6 +2830,7 @@
 <span class="x">    }</span>
 <span class="x">);</span>
 </code></pre></div>
+<p>To give the panel and its tab an icon, add <code>'icon' =&gt; 'dashicons-admin-generic'</code> and <code>'tab_icon' =&gt; 'dashicons-admin-generic'</code> to the arguments next to the <code>label</code> (API 1.1.0). The icon is hidden from assistive technology: the label stays the name.</p>
 <p>The function returns false, with a <code>_doing_it_wrong()</code> notice, when the id, an argument or a schema is not valid, the id is taken, or you call it outside the action. A bad registration is reported once and registers nothing.</p>
 <h3 id="the-action">The action<a class="headerlink" href="#the-action" title="Permanent link">&para;</a></h3>
 <p><code>sc_wpun_register_settings</code> has no arguments. It fires once per request, the first time something needs a group (the settings screen, a read, a report), and after <code>sc_wpun_register_channels</code>. It does not fire while the plugin loads, so hook it from <code>plugins_loaded</code> or earlier, never inside another hook that has already run. A read inside the action sees the groups registered so far.</p>
@@ -2866,6 +2867,14 @@
 <td>The label of that tab. The first group on a tab that gives one names it; without one, the label of the first group on the tab is used.</td>
 </tr>
 <tr>
+<td><code>icon</code></td>
+<td>Optional. A <a href="https://developer.wordpress.org/resource/dashicons/">Dashicons</a> class name, such as <code>dashicons-admin-generic</code>, drawn before the title of the panel. It must match <code>/^dashicons-[a-z0-9][a-z0-9-]*$/</code>. A value that does not is dropped with a <code>_doing_it_wrong()</code> notice, and the group still registers.</td>
+</tr>
+<tr>
+<td><code>tab_icon</code></td>
+<td>Optional. The same, for the tab of a group with its own <code>tab</code>. The first group on a tab that gives one sets it. The <code>sc_wpun_settings_tab_icons</code> filter can change it.</td>
+</tr>
+<tr>
 <td><code>capability</code></td>
 <td>The capability needed to save the group. Default: <code>sc_wpun_capability()</code>. It can only be stricter: a user needs the screen's capability and this one.</td>
 </tr>
@@ -2875,7 +2884,7 @@
 </tr>
 <tr>
 <td><code>field_groups</code></td>
-<td>Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a <code>label</code>, and optionally a <code>description</code> and <code>collapsed</code>, as for <a href="../writing-a-module/">channel fields</a>. A field joins one with its <code>group</code> key.</td>
+<td>Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a <code>label</code>, and optionally a <code>description</code>, <code>collapsed</code> and <code>icon</code>, as for <a href="../writing-a-module/">channel fields</a>. A field joins one with its <code>group</code> key.</td>
 </tr>
 <tr>
 <td><code>autoload</code></td>

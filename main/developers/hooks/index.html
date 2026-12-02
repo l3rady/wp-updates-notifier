@@ -1679,6 +1679,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sc_wpun_settings_tab_icons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_settings_tab_icons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#sc_wpun_settings_tab_tab" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4113,6 +4124,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sc_wpun_settings_tab_icons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sc_wpun_settings_tab_icons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#sc_wpun_settings_tab_tab" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5201,8 +5223,8 @@ A callback that replaces the delivery normally delivers nothing.</p>
 <p><em>Filter</em>, since 3.0.0</p>
 <p>Filters the field groups of a channel type.</p>
 <p>The groups split the fields of the add and edit forms; a field joins a group with its <code>group</code> key. Same schema as
-Channel::get_field_groups(): an array keyed by group id, each an array with a <code>label</code>, and optionally a <code>description</code>
-and <code>collapsed</code>. A group nothing joins is not drawn, and the <code>group</code> of a field can be set with the
+Channel::get_field_groups(): an array keyed by group id, each an array with a <code>label</code>, and optionally a <code>description</code>,
+<code>collapsed</code> and <code>icon</code> (a Dashicons class name). A group nothing joins is not drawn, and the <code>group</code> of a field can be set with the
 <code>sc_wpun_channel_fields</code> filter.</p>
 <p>Example, move a module's rarely used fields into a collapsed "Advanced" group:</p>
 <div class="highlight"><pre><span></span><code><span class="x">add_filter(</span>
@@ -5299,7 +5321,7 @@ drawn but may not be saved. Changing the texts of existing fields is always safe
 <p><em>Filter</em>, since 3.0.0</p>
 <p>Filters the panels of the add and edit form of a channel.</p>
 <p>Same schema as Channel::get_form_panels(): an array keyed by panel id, each an array with a <code>label</code> and a <code>content</code>
-(escaped markup, output as it is), and optionally a <code>description</code> and <code>collapsed</code>. The panels are drawn after the field
+(escaped markup, output as it is), and optionally a <code>description</code>, <code>collapsed</code> and <code>icon</code> (a Dashicons class name). The panels are drawn after the field
 groups, in this order. On the form of a new channel the instance is a draft with an empty id.</p>
 <p>Example, show a support contact on the form of the email channel:</p>
 <div class="highlight"><pre><span></span><code><span class="x">add_filter(</span>
@@ -6257,6 +6279,40 @@ sites in. Lower it to a capability that users who manage the network have, or le
 <td><code>$capability</code></td>
 <td><code>string</code></td>
 <td>Capability. Default <code>manage_options</code>, or <code>manage_network_options</code> on multisite.</td>
+</tr>
+</tbody>
+</table>
+<p>Fired in <code>includes/admin/class-settings-page.php</code>.</p>
+<h3 id="sc_wpun_settings_tab_icons"><code>sc_wpun_settings_tab_icons</code><a class="headerlink" href="#sc_wpun_settings_tab_icons" title="Permanent link">&para;</a></h3>
+<p><em>Filter</em>, since 3.0.0</p>
+<p>Filters the icons of the tabs of the settings screen.</p>
+<p>An icon is a Dashicons class name, for example <code>dashicons-admin-generic</code>, drawn before the label of the tab. Entries
+whose slug is not a string equal to its <code>sanitize_key()</code> form, or whose icon is not a valid class name, are ignored.
+Leave a tab out, or set its icon to an empty string, for a tab without an icon. An icon for a tab that is not shown
+draws nothing. The labels are those of the <code>sc_wpun_settings_tabs</code> filter, which keeps its shape.</p>
+<p>Example, give an add-on's tab an icon, and the Muted tab another:</p>
+<div class="highlight"><pre><span></span><code><span class="x">add_filter(</span>
+<span class="x">    'sc_wpun_settings_tab_icons',</span>
+<span class="x">    function ( $icons ) {</span>
+<span class="x">        $icons['mine']  = 'dashicons-star-filled';</span>
+<span class="x">        $icons['muted'] = 'dashicons-hidden';</span>
+<span class="x">        return $icons;</span>
+<span class="x">    }</span>
+<span class="x">);</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$icons</code></td>
+<td><code>array&lt;string, string&gt;</code></td>
+<td>Dashicons class names keyed by tab slug. Default the icons of <code>general</code>, <code>channels</code>, <code>muted</code> and <code>about</code>, and the <code>tab_icon</code> of the settings groups.</td>
 </tr>
 </tbody>
 </table>

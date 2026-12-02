@@ -3439,9 +3439,11 @@
 <span class="x">    return array(</span>
 <span class="x">        'endpoint' =&gt; array(</span>
 <span class="x">            'label' =&gt; __( 'Endpoint', 'my-chat-channel' ),</span>
+<span class="x">            'icon'  =&gt; 'dashicons-admin-links',</span>
 <span class="x">        ),</span>
 <span class="x">        'advanced' =&gt; array(</span>
 <span class="x">            'label'       =&gt; __( 'Advanced', 'my-chat-channel' ),</span>
+<span class="x">            'icon'        =&gt; 'dashicons-admin-tools',</span>
 <span class="x">            'description' =&gt; __( 'Most sites can leave these as they are.', 'my-chat-channel' ),</span>
 <span class="x">            'collapsed'   =&gt; true,</span>
 <span class="x">        ),</span>
@@ -3450,6 +3452,7 @@
 </code></pre></div>
 <ul>
 <li>Every section of the form (Channel, Routing, Settings and each group) is a panel: a fieldset whose legend holds an <code>&lt;h3&gt;</code>. Fields without a group are in the Settings panel, which is left out when every field has a group. The groups follow it in the order you declare them, with their fields in schema order. A group with no fields is not drawn.</li>
+<li><code>icon</code> (optional, API 1.1.0) is a Dashicons class name such as <code>dashicons-admin-tools</code>, drawn before the label, in the heading or in the summary of a collapsed group. Anything that is not a class name matching <code>/^dashicons-[a-z0-9][a-z0-9-]*$/</code> is ignored. The icon is hidden from assistive technology, so the label stays the name.</li>
 <li>A group's description is under its heading. A <code>collapsed</code> group is folded into a <code>&lt;details&gt;</code> element, and opens by itself when one of its fields has an error after a failed save.</li>
 <li>A <code>group</code> that names no declared group draws the field without a group and raises a <code>_doing_it_wrong</code> notice. Groups have one level: there are no groups inside groups.</li>
 </ul>
@@ -3488,6 +3491,7 @@
 <span class="x">    return array(</span>
 <span class="x">        'callback' =&gt; array(</span>
 <span class="x">            'label'       =&gt; __( 'Callback URL', 'my-chat-channel' ),</span>
+<span class="x">            'icon'        =&gt; 'dashicons-admin-links',</span>
 <span class="x">            'description' =&gt; __( 'Paste this address into the settings of the service.', 'my-chat-channel' ),</span>
 <span class="x">            'content'     =&gt; $content,</span>
 <span class="x">            'collapsed'   =&gt; false,</span>
@@ -3496,7 +3500,7 @@
 <span class="x">}</span>
 </code></pre></div>
 <ul>
-<li>Each panel has a <code>label</code> (required), a <code>content</code> and optionally a <code>description</code> and <code>collapsed</code>. The content is escaped markup, drawn as it is, like the control of a custom field type.</li>
+<li>Each panel has a <code>label</code> (required), a <code>content</code> and optionally a <code>description</code>, <code>collapsed</code> and <code>icon</code> (a Dashicons class name, as for a field group; a bad one is dropped with a <code>_doing_it_wrong</code> notice and the panel is kept). The content is escaped markup, drawn as it is, like the control of a custom field type.</li>
 <li>Panels are drawn after the field groups, in the order you return them, in the same way as a group: a fieldset whose legend holds an <code>&lt;h3&gt;</code>, folded into a <code>&lt;details&gt;</code> element when <code>collapsed</code>. A panel never opens by itself. Do not put headings of your own in the content, or if you must, start at <code>&lt;h4&gt;</code>.</li>
 <li>To preview a message, build it from <code>Notification::sample()</code> (API 1.1.0). It has the site name, address and updates address a real notification gets, in network mode too, and an example plugin update, with the source <code>preview</code> unless you pass another context.</li>
 <li>Nothing in a panel is submitted or saved. Panels are drawn with the generic form and with <code>render_settings()</code>.</li>
