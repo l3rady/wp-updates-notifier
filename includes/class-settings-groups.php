@@ -138,8 +138,11 @@ final class Settings_Groups {
 			return false;
 		}
 
-		$icons = array();
-		foreach ( array( 'icon', 'tab_icon' ) as $key ) {
+		$icons = array(
+			'icon'     => '',
+			'tab_icon' => '',
+		);
+		foreach ( array_keys( $icons ) as $key ) {
 			if ( isset( $args[ $key ] ) && ! Admin\Form_Parts::is_icon( $args[ $key ] ) ) {
 				_doing_it_wrong(
 					'sc_wpun_register_settings_group',
@@ -153,7 +156,6 @@ final class Settings_Groups {
 					),
 					'3.0.0'
 				);
-				$icons[ $key ] = '';
 				continue;
 			}
 			$icons[ $key ] = (string) ( $args[ $key ] ?? '' );
