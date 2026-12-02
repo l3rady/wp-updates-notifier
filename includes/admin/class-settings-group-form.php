@@ -70,6 +70,24 @@ class Settings_Group_Form {
 	}
 
 	/**
+	 * The icons of the tabs the groups ask for besides General, as slug => Dashicons class name.
+	 *
+	 * The icon is the `tab_icon` of the first group on the tab that gave one. A tab whose groups give none is left out.
+	 *
+	 * @return array<string, string>
+	 */
+	public function tab_icons(): array {
+		$icons = array();
+		foreach ( $this->groups->all() as $group ) {
+			if ( 'general' !== $group['tab'] && '' !== $group['tab_icon'] && ! isset( $icons[ $group['tab'] ] ) ) {
+				$icons[ $group['tab'] ] = $group['tab_icon'];
+			}
+		}
+
+		return $icons;
+	}
+
+	/**
 	 * Draw the form of the tab whose action is running: the groups of the tab and one Save settings button.
 	 *
 	 * @return void
@@ -246,7 +264,7 @@ class Settings_Group_Form {
 		<div class="sc-wpun-group" id="<?php echo esc_attr( $dom_id ); ?>">
 			<?php if ( '' !== $text || ! $editable || array() !== ( $buckets[''] ?? array() ) ) : ?>
 				<fieldset class="sc-wpun-panel"<?php echo '' !== $text ? ' aria-describedby="' . esc_attr( $dom_id . '-description' ) . '"' : ''; ?>>
-					<legend><h2><?php echo esc_html( $group['label'] ); ?></h2></legend>
+					<legend><h2><?php echo Form_Parts::icon( $group['icon'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php echo esc_html( $group['label'] ); ?></h2></legend>
 					<?php if ( '' !== $text ) : ?>
 						<p class="description" id="<?php echo esc_attr( $dom_id . '-description' ); ?>"><?php echo esc_html( $text ); ?></p>
 					<?php endif; ?>

@@ -374,10 +374,12 @@ class Showcase_Channel extends Channel {
 		return array(
 			'conditions' => array(
 				'label'       => __( 'Group: conditional fields', 'wpun-field-showcase' ),
+				'icon'        => 'dashicons-filter',
 				'description' => __( 'The fields with a note are used only when the field they depend on has the value named in the note.', 'wpun-field-showcase' ),
 			),
 			'advanced'   => array(
 				'label'       => __( 'Group: collapsed, with a required field', 'wpun-field-showcase' ),
+				'icon'        => 'dashicons-admin-tools',
 				'description' => __( 'This group opens by itself when one of its fields has an error.', 'wpun-field-showcase' ),
 				'collapsed'   => true,
 			),
@@ -399,6 +401,7 @@ class Showcase_Channel extends Channel {
 		return array(
 			'panel_open'      => array(
 				'label'       => __( 'Panel: open, with a description', 'wpun-field-showcase' ),
+				'icon'        => 'dashicons-info-outline',
 				'description' => __( 'A panel is read-only and built from the instance. Nothing in it is saved.', 'wpun-field-showcase' ),
 				'content'     => '<p>' . esc_html( sprintf( /* translators: %s: Instance id. */ __( 'Instance: %s', 'wpun-field-showcase' ), $id ) ) . '</p>',
 			),
@@ -408,6 +411,7 @@ class Showcase_Channel extends Channel {
 			),
 			'panel_collapsed' => array(
 				'label'       => __( 'Panel: collapsed', 'wpun-field-showcase' ),
+				'icon'        => 'dashicons-visibility',
 				'description' => __( 'A collapsed panel is folded into a details element.', 'wpun-field-showcase' ),
 				'content'     => '<p>' . esc_html__( 'Content that starts out of sight.', 'wpun-field-showcase' ) . '</p>',
 				'collapsed'   => true,

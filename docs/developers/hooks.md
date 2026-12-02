@@ -681,8 +681,8 @@ Fired in `includes/class-channel-store.php`.
 Filters the field groups of a channel type.
 
 The groups split the fields of the add and edit forms; a field joins a group with its `group` key. Same schema as
-Channel::get_field_groups(): an array keyed by group id, each an array with a `label`, and optionally a `description`
-and `collapsed`. A group nothing joins is not drawn, and the `group` of a field can be set with the
+Channel::get_field_groups(): an array keyed by group id, each an array with a `label`, and optionally a `description`,
+`collapsed` and `icon` (a Dashicons class name). A group nothing joins is not drawn, and the `group` of a field can be set with the
 `sc_wpun_channel_fields` filter.
 
 Example, move a module's rarely used fields into a collapsed "Advanced" group:
@@ -764,7 +764,7 @@ Fired in `includes/abstract-class-channel.php`.
 Filters the panels of the add and edit form of a channel.
 
 Same schema as Channel::get_form_panels(): an array keyed by panel id, each an array with a `label` and a `content`
-(escaped markup, output as it is), and optionally a `description` and `collapsed`. The panels are drawn after the field
+(escaped markup, output as it is), and optionally a `description`, `collapsed` and `icon` (a Dashicons class name). The panels are drawn after the field
 groups, in this order. On the form of a new channel the instance is a draft with an empty id.
 
 Example, show a support contact on the form of the email channel:
@@ -1537,6 +1537,36 @@ Code outside the plugin reads the result with `sc_wpun_capability()`.
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `$capability` | `string` | Capability. Default `manage_options`, or `manage_network_options` on multisite. |
+
+Fired in `includes/admin/class-settings-page.php`.
+
+### `sc_wpun_settings_tab_icons`
+
+*Filter*, since 3.0.0
+
+Filters the icons of the tabs of the settings screen.
+
+An icon is a Dashicons class name, for example `dashicons-admin-generic`, drawn before the label of the tab. Entries
+whose slug is not a string equal to its `sanitize_key()` form, or whose icon is not a valid class name, are ignored.
+Leave a tab out, or set its icon to an empty string, for a tab without an icon. An icon for a tab that is not shown
+draws nothing. The labels are those of the `sc_wpun_settings_tabs` filter, which keeps its shape.
+
+Example, give an add-on's tab an icon, and the Muted tab another:
+
+```php
+add_filter(
+    'sc_wpun_settings_tab_icons',
+    function ( $icons ) {
+        $icons['mine']  = 'dashicons-star-filled';
+        $icons['muted'] = 'dashicons-hidden';
+        return $icons;
+    }
+);
+```
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$icons` | `array<string, string>` | Dashicons class names keyed by tab slug. Default the icons of `general`, `channels`, `muted` and `about`, and the `tab_icon` of the settings groups. |
 
 Fired in `includes/admin/class-settings-page.php`.
 

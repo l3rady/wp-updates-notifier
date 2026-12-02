@@ -146,9 +146,11 @@ public function get_field_groups(): array {
 	return array(
 		'endpoint' => array(
 			'label' => __( 'Endpoint', 'my-chat-channel' ),
+			'icon'  => 'dashicons-admin-links',
 		),
 		'advanced' => array(
 			'label'       => __( 'Advanced', 'my-chat-channel' ),
+			'icon'        => 'dashicons-admin-tools',
 			'description' => __( 'Most sites can leave these as they are.', 'my-chat-channel' ),
 			'collapsed'   => true,
 		),
@@ -157,6 +159,7 @@ public function get_field_groups(): array {
 ```
 
 - Every section of the form (Channel, Routing, Settings and each group) is a panel: a fieldset whose legend holds an `<h3>`. Fields without a group are in the Settings panel, which is left out when every field has a group. The groups follow it in the order you declare them, with their fields in schema order. A group with no fields is not drawn.
+- `icon` (optional, API 1.1.0) is a Dashicons class name such as `dashicons-admin-tools`, drawn before the label, in the heading or in the summary of a collapsed group. Anything that is not a class name matching `/^dashicons-[a-z0-9][a-z0-9-]*$/` is ignored. The icon is hidden from assistive technology, so the label stays the name.
 - A group's description is under its heading. A `collapsed` group is folded into a `<details>` element, and opens by itself when one of its fields has an error after a failed save.
 - A `group` that names no declared group draws the field without a group and raises a `_doing_it_wrong` notice. Groups have one level: there are no groups inside groups.
 
@@ -201,6 +204,7 @@ public function get_form_panels( Channel_Instance $instance ): array {
 	return array(
 		'callback' => array(
 			'label'       => __( 'Callback URL', 'my-chat-channel' ),
+			'icon'        => 'dashicons-admin-links',
 			'description' => __( 'Paste this address into the settings of the service.', 'my-chat-channel' ),
 			'content'     => $content,
 			'collapsed'   => false,
@@ -209,7 +213,7 @@ public function get_form_panels( Channel_Instance $instance ): array {
 }
 ```
 
-- Each panel has a `label` (required), a `content` and optionally a `description` and `collapsed`. The content is escaped markup, drawn as it is, like the control of a custom field type.
+- Each panel has a `label` (required), a `content` and optionally a `description`, `collapsed` and `icon` (a Dashicons class name, as for a field group; a bad one is dropped with a `_doing_it_wrong` notice and the panel is kept). The content is escaped markup, drawn as it is, like the control of a custom field type.
 - Panels are drawn after the field groups, in the order you return them, in the same way as a group: a fieldset whose legend holds an `<h3>`, folded into a `<details>` element when `collapsed`. A panel never opens by itself. Do not put headings of your own in the content, or if you must, start at `<h4>`.
 - To preview a message, build it from `Notification::sample()` (API 1.1.0). It has the site name, address and updates address a real notification gets, in network mode too, and an example plugin update, with the source `preview` unless you pass another context.
 - Nothing in a panel is submitted or saved. Panels are drawn with the generic form and with `render_settings()`.

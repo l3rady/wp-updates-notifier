@@ -144,6 +144,8 @@ class Example_Channel extends Channel {
 		return array(
 			'appearance' => array(
 				'label' => __( 'Appearance', 'wpun-example-channel' ),
+				// A Dashicons class name, drawn before the label. One that is not valid is ignored.
+				'icon'  => 'dashicons-admin-appearance',
 			),
 		);
 	}

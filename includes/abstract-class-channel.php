@@ -198,7 +198,8 @@ abstract class Channel {
 	 * The groups the fields of the settings form can be split in, by id.
 	 *
 	 * Each group is an array with a `label` (string, required) and optionally a `description` (string, help text) and `collapsed`
-	 * (bool, draw it closed; it opens by itself when one of its fields has an error). A field joins a group with the `group` key of
+	 * (bool, draw it closed; it opens by itself when one of its fields has an error) and `icon` (string, a Dashicons class name such as
+	 * `dashicons-admin-generic`, drawn before the label; one that is not valid is ignored). A field joins a group with the `group` key of
 	 * its schema. A group with no field is not drawn, and the groups are drawn in the order declared, after the fields without a group.
 	 *
 	 * @since 3.0.0
@@ -225,8 +226,8 @@ abstract class Channel {
 		 * Filters the field groups of a channel type.
 		 *
 		 * The groups split the fields of the add and edit forms; a field joins a group with its `group` key. Same schema as
-		 * Channel::get_field_groups(): an array keyed by group id, each an array with a `label`, and optionally a `description`
-		 * and `collapsed`. A group nothing joins is not drawn, and the `group` of a field can be set with the
+		 * Channel::get_field_groups(): an array keyed by group id, each an array with a `label`, and optionally a `description`,
+		 * `collapsed` and `icon` (a Dashicons class name). A group nothing joins is not drawn, and the `group` of a field can be set with the
 		 * `sc_wpun_channel_fields` filter.
 		 *
 		 * Example, move a module's rarely used fields into a collapsed "Advanced" group:
@@ -279,8 +280,8 @@ abstract class Channel {
 	 * Read-only panels for the add and edit form, by id.
 	 *
 	 * Each panel is an array with a `label` (string, required, not empty), a `content` (string, escaped markup, output as it is
-	 * like the control of a custom field type), and optionally a `description` (string, help text) and `collapsed` (bool, draw it
-	 * closed). The panels are drawn after the field groups, in the order returned. Nothing in them is submitted or saved.
+	 * like the control of a custom field type), and optionally a `description` (string, help text), `collapsed` (bool, draw it
+	 * closed) and `icon` (string, a Dashicons class name such as `dashicons-visibility`, drawn before the label). The panels are drawn after the field groups, in the order returned. Nothing in them is submitted or saved.
 	 *
 	 * On the form of a new channel the instance is a draft with an empty id (`'' === $instance->get_id()`), built from the
 	 * defaults and, after a failed save, the submitted values: a module can show "Save the channel to see its callback URL".
@@ -302,13 +303,14 @@ abstract class Channel {
 	 * The panels of the form: get_form_panels() after the `sc_wpun_channel_form_panels` filter.
 	 *
 	 * An entry with an empty id, that is not an array, that has no label, or whose content is not a string is dropped.
-	 * What is kept has exactly the keys `label`, `content`, `description` and `collapsed`.
+	 * What is kept has exactly the keys `label`, `content`, `description`, `collapsed` and `icon`. An `icon` that is not a Dashicons class
+	 * name is dropped with a notice to the developer, and the panel is kept.
 	 *
 	 * @since 3.0.0
 	 *
 	 * @param Channel_Instance $instance The instance being edited, or the draft of a new channel.
 	 *
-	 * @return array<string, array{label: string, content: string, description: string, collapsed: bool}>
+	 * @return array<string, array{label: string, content: string, description: string, collapsed: bool, icon: string}>
 	 */
 	final public function get_form_panels_filtered( Channel_Instance $instance ): array {
 		$panels = $this->get_form_panels( $instance );
@@ -317,7 +319,7 @@ abstract class Channel {
 		 * Filters the panels of the add and edit form of a channel.
 		 *
 		 * Same schema as Channel::get_form_panels(): an array keyed by panel id, each an array with a `label` and a `content`
-		 * (escaped markup, output as it is), and optionally a `description` and `collapsed`. The panels are drawn after the field
+		 * (escaped markup, output as it is), and optionally a `description`, `collapsed` and `icon` (a Dashicons class name). The panels are drawn after the field
 		 * groups, in this order. On the form of a new channel the instance is a draft with an empty id.
 		 *
 		 * Example, show a support contact on the form of the email channel:
@@ -372,11 +374,29 @@ abstract class Channel {
 				continue;
 			}
 
+			$icon = $panel['icon'] ?? '';
+			if ( isset( $panel['icon'] ) && ! Admin\Form_Parts::is_icon( $icon ) ) {
+				_doing_it_wrong(
+					__METHOD__,
+					esc_html(
+						sprintf(
+							// translators: 1: Panel id, 2: Channel type.
+							__( 'The icon of the form panel "%1$s" of the "%2$s" channel is not a Dashicons class name. It was ignored.', 'wp-updates-notifier' ),
+							$id,
+							$this->get_type()
+						)
+					),
+					'3.0.0'
+				);
+				$icon = '';
+			}
+
 			$clean[ $id ] = array(
 				'label'       => $panel['label'],
 				'content'     => $panel['content'] ?? '',
 				'description' => isset( $panel['description'] ) && is_string( $panel['description'] ) ? $panel['description'] : '',
 				'collapsed'   => true === ( $panel['collapsed'] ?? false ),
+				'icon'        => (string) $icon,
 			);
 		}
 

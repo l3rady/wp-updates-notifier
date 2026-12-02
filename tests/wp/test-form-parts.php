@@ -118,4 +118,83 @@ class Test_Form_Parts extends WPUN_Test_Case {
 		$this->assertStringContainsString( '<details class="sc-wpun-field-group-details"><summary>Folded</summary>', $html );
 		$this->assertSame( 3, substr_count( $html, '<table class="form-table"' ) );
 	}
+
+	/**
+	 * Values that are not an icon.
+	 *
+	 * @return array
+	 */
+	public function data_bad_icons() {
+		return array(
+			'empty'       => array( '' ),
+			'bare prefix' => array( 'dashicons-' ),
+			'upper case'  => array( 'Dashicons-Foo' ),
+			'space'       => array( 'dashicons-foo bar' ),
+			'markup'      => array( 'dashicons-foo"><script>' ),
+			'newline'     => array( "dashicons-foo\n" ),
+			'url'         => array( 'https://example.com/icon.png' ),
+			'array'       => array( array( 'dashicons-foo' ) ),
+			'integer'     => array( 5 ),
+			'null'        => array( null ),
+		);
+	}
+
+	/**
+	 * A Dashicons class name gives a hidden span.
+	 */
+	public function test_icon_draws_a_hidden_span() {
+		$this->assertSame( '<span class="dashicons dashicons-admin-generic" aria-hidden="true"></span>', Form_Parts::icon( 'dashicons-admin-generic' ) );
+		$this->assertTrue( Form_Parts::is_icon( 'dashicons-format-chat' ) );
+		$this->assertTrue( Form_Parts::is_icon( 'dashicons-3d' ) );
+	}
+
+	/**
+	 * Anything else gives nothing.
+	 *
+	 * @dataProvider data_bad_icons
+	 *
+	 * @param mixed $value The value.
+	 */
+	public function test_icon_ignores_a_bad_value( $value ) {
+		$this->assertFalse( Form_Parts::is_icon( $value ) );
+		$this->assertSame( '', Form_Parts::icon( $value ) );
+	}
+
+	/**
+	 * A collapsed frame has the icon in the summary and none in the hidden legend.
+	 */
+	public function test_a_collapsed_frame_has_the_icon_in_the_summary_only() {
+		$html = Form_Parts::frame_open( 'x', 'Label', '', true, false, false, 'dashicons-visibility' );
+
+		$this->assertStringContainsString( '<summary><span class="dashicons dashicons-visibility" aria-hidden="true"></span>Label</summary>', $html );
+		$this->assertStringContainsString( '<legend class="screen-reader-text">Label</legend>', $html );
+		$this->assertSame( 1, substr_count( $html, 'aria-hidden' ) );
+	}
+
+	/**
+	 * An open frame has the icon in the heading.
+	 */
+	public function test_an_open_frame_has_the_icon_in_the_heading() {
+		$html = Form_Parts::frame_open( 'x', 'Label', '', false, false, true, 'dashicons-visibility' );
+
+		$this->assertStringContainsString( '<legend><h3><span class="dashicons dashicons-visibility" aria-hidden="true"></span>Label</h3></legend>', $html );
+	}
+
+	/**
+	 * Without an icon, or with a bad one, the markup is the old one.
+	 *
+	 * @dataProvider data_bad_icons
+	 *
+	 * @param mixed $value The value.
+	 */
+	public function test_a_frame_without_a_usable_icon_has_no_span( $value ) {
+		$icon = is_string( $value ) ? $value : '';
+		foreach ( array( true, false ) as $collapsed ) {
+			$html = Form_Parts::frame_open( 'x', 'Label', '', $collapsed, false, false, $icon );
+
+			$this->assertStringNotContainsString( 'dashicons', $html );
+			$this->assertStringNotContainsString( '<script>', $html );
+			$this->assertSame( $html, Form_Parts::frame_open( 'x', 'Label', '', $collapsed, false, false ) );
+		}
+	}
 }

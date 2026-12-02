@@ -340,6 +340,9 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 		$this->assertSame( array( 1, 10, 5 ), array( $fields['timeout']['min'], $fields['timeout']['max'], $fields['timeout']['default'] ) );
 		$this->assertSame( 'advanced', $fields['timeout']['group'] );
 		$this->assertTrue( $channel->get_field_groups()['advanced']['collapsed'] );
+		$this->assertSame( 'dashicons-admin-tools', $channel->get_field_groups()['advanced']['icon'] );
+		$panels = $channel->get_form_panels( new \WPUN\Channel_Instance( 'webhook', 'webhook', 'Webhook', true ) );
+		$this->assertSame( 'dashicons-visibility', $panels['preview']['icon'] );
 	}
 
 	/**

@@ -148,9 +148,11 @@ class Email_Channel extends Channel {
 		return array(
 			'recipients' => array(
 				'label' => __( 'Recipients', 'wp-updates-notifier' ),
+				'icon'  => 'dashicons-groups',
 			),
 			'message'    => array(
 				'label' => __( 'Message', 'wp-updates-notifier' ),
+				'icon'  => 'dashicons-email-alt',
 			),
 		);
 	}
@@ -166,6 +168,7 @@ class Email_Channel extends Channel {
 		return array(
 			'preview' => array(
 				'label'       => __( 'Preview', 'wp-updates-notifier' ),
+				'icon'        => 'dashicons-visibility',
 				'description' => __( 'What a notification from this channel looks like with these settings, for a sample plugin update. Nothing is sent.', 'wp-updates-notifier' ),
 				'content'     => $this->preview( $instance ),
 				'collapsed'   => true,

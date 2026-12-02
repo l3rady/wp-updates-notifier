@@ -232,6 +232,21 @@ class Test_Form_Panels extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A panel's icon is drawn in its heading, or in its summary when collapsed; a bad one never reaches the page.
+	 */
+	public function test_the_icon_of_a_panel_is_drawn() {
+		$this->channel->panels                   = $this->panels();
+		$this->channel->panels['first']['icon']  = 'dashicons-visibility';
+		$this->channel->panels['second']['icon'] = 'dashicons-admin-tools';
+		$xpath                                   = $this->form();
+
+		$this->assertSame( 1, $xpath->query( '//fieldset[contains(@class,"sc-wpun-form-panel")]/legend/h3/span[@class="dashicons dashicons-visibility"][@aria-hidden="true"]' )->length );
+		$this->assertSame( 'First panel', trim( $xpath->query( '//fieldset[contains(@class,"sc-wpun-form-panel")]/legend/h3' )->item( 0 )->textContent ) );
+		$this->assertSame( 1, $xpath->query( '//details/summary/span[@class="dashicons dashicons-admin-tools"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//details/fieldset/legend/span' )->length );
+	}
+
+	/**
 	 * Panels are drawn when the module draws its own settings too.
 	 */
 	public function test_panels_are_drawn_with_a_custom_render() {
@@ -328,7 +343,7 @@ class Test_Form_Panels extends WPUN_Test_Case {
 	// Cleaning and the filter.
 
 	/**
-	 * Entries that are not usable are dropped with a notice, and kept ones have exactly four keys.
+	 * Entries that are not usable are dropped with a notice, and kept ones have exactly five keys.
 	 */
 	public function test_bad_entries_are_dropped() {
 		$this->setExpectedIncorrectUsage( 'WPUN\Channel::get_form_panels_filtered' );
@@ -358,10 +373,45 @@ class Test_Form_Panels extends WPUN_Test_Case {
 					'content'     => '',
 					'description' => '',
 					'collapsed'   => false,
+					'icon'        => '',
 				),
 			),
 			$panels
 		);
+	}
+
+	/**
+	 * A panel keeps a valid icon.
+	 */
+	public function test_a_panel_keeps_its_icon() {
+		$this->channel->panels = array(
+			'p' => array(
+				'label' => 'P',
+				'icon'  => 'dashicons-visibility',
+			),
+		);
+
+		$panels = $this->channel->get_form_panels_filtered( new Channel_Instance( 'a', 'pnl', 'A', true ) );
+
+		$this->assertSame( 'dashicons-visibility', $panels['p']['icon'] );
+	}
+
+	/**
+	 * A bad icon is dropped with a notice and the panel is kept.
+	 */
+	public function test_a_bad_icon_is_dropped_and_the_panel_kept() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Channel::get_form_panels_filtered' );
+		$this->channel->panels = array(
+			'p' => array(
+				'label' => 'P',
+				'icon'  => 'dashicons-foo"><script>',
+			),
+		);
+
+		$panels = $this->channel->get_form_panels_filtered( new Channel_Instance( 'a', 'pnl', 'A', true ) );
+
+		$this->assertSame( array( 'p' ), array_keys( $panels ) );
+		$this->assertSame( '', $panels['p']['icon'] );
 	}
 
 	/**
@@ -460,6 +510,7 @@ class Test_Form_Panels extends WPUN_Test_Case {
 		$this->assertSame( array( 'preview' ), array_keys( $panels ) );
 		$this->assertTrue( $panels['preview']['collapsed'] );
 		$this->assertSame( 'Preview', $panels['preview']['label'] );
+		$this->assertSame( 'dashicons-visibility', $panels['preview']['icon'] );
 
 		return $panels['preview'];
 	}

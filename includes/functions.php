@@ -119,6 +119,9 @@ if ( ! function_exists( 'sc_wpun_register_settings_group' ) ) {
 	 * - `label` (string, required) and `description` (string).
 	 * - `tab` (string): the settings tab to show the group on. Default `general`, where it is a panel below the plugin's settings.
 	 *   Any other slug other than `channels`, `muted` and `about` is a tab of its own, labelled `tab_label`.
+	 * - `icon` (string): a Dashicons class name, for example `dashicons-admin-generic`, drawn before the label of the group. One that
+	 *   is not valid is dropped with a notice to the developer, and the group is still registered.
+	 * - `tab_icon` (string): the same for the tab, when the group asks for a tab of its own. The first group on a tab that gives one wins.
 	 * - `capability` (string): the capability needed to save the group. Default sc_wpun_capability(). It can only be stricter.
 	 * - `validate_callback` (callable): `( array $clean, array $stored ): array|WP_Error`, a check across fields after the checks of the fields.
 	 * - `field_groups` (array): sub-groups inside the panel, as `Channel::get_field_groups()` has them.
@@ -133,7 +136,11 @@ if ( ! function_exists( 'sc_wpun_register_settings_group' ) ) {
 	 *         function () {
 	 *             sc_wpun_register_settings_group(
 	 *                 'acme',
-	 *                 array( 'label' => 'Acme' ),
+	 *                 array(
+	 *                     'label'    => 'Acme',
+	 *                     'icon'     => 'dashicons-admin-generic',
+	 *                     'tab_icon' => 'dashicons-admin-generic',
+	 *                 ),
 	 *                 array(
 	 *                     'enabled' => array(
 	 *                         'type'           => 'boolean',

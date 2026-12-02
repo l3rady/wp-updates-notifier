@@ -219,3 +219,29 @@
 .sc-wpun-muted-note {
 	margin: 12px 0;
 }
+
+/*
+ * Icons before a heading, a summary or a tab. A Dashicon is 20px: set it to the height of the text line and put a small gap
+ * after it. It is a glyph, so it takes the colour of the text (forced colours and dark schemes included).
+ */
+.sc-wpun-panel h2 > .dashicons,
+.sc-wpun-form-section h3 > .dashicons,
+.sc-wpun-field-group h3 > .dashicons,
+.sc-wpun-field-group-details > summary > .dashicons,
+.nav-tab-wrapper .nav-tab > .dashicons {
+	margin-inline-end: 6px;
+	vertical-align: text-bottom;
+	font-size: 20px;
+	line-height: 1;
+	text-decoration: none;
+}
+
+/* In the summary the marker, the icon and the text stay on one line. */
+.sc-wpun-field-group-details > summary > .dashicons {
+	vertical-align: middle;
+}
+
+.nav-tab-wrapper .nav-tab > .dashicons {
+	margin-top: -2px;
+	vertical-align: middle;
+}

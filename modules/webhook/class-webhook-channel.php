@@ -245,6 +245,7 @@ class Webhook_Channel extends Channel {
 		return array(
 			'advanced' => array(
 				'label'       => __( 'Advanced', 'wp-updates-notifier' ),
+				'icon'        => 'dashicons-admin-tools',
 				'description' => __( 'Most sites can leave these as they are.', 'wp-updates-notifier' ),
 				'collapsed'   => true,
 			),
@@ -262,6 +263,7 @@ class Webhook_Channel extends Channel {
 		return array(
 			'preview' => array(
 				'label'       => __( 'Preview', 'wp-updates-notifier' ),
+				'icon'        => 'dashicons-visibility',
 				'description' => __( 'The headers and body of a message from this channel with these settings, for a sample plugin update. The body is shown indented; the real one is on one line. Nothing is sent.', 'wp-updates-notifier' ),
 				'content'     => $this->preview( $instance ),
 				'collapsed'   => true,

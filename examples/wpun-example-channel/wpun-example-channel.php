@@ -99,6 +99,8 @@ function register_settings(): void {
 		Example_Channel::SETTINGS_GROUP,
 		array(
 			'label'       => __( 'Example chat add-on', 'wpun-example-channel' ),
+			// `icon` is drawn before the label of the panel. Give `tab_icon` too when the group has a tab of its own.
+			'icon'        => 'dashicons-format-chat',
 			'description' => __( 'Settings of the example chat channel, for all its channels.', 'wpun-example-channel' ),
 		),
 		array(

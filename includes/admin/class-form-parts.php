@@ -166,6 +166,28 @@ final class Form_Parts {
 	}
 
 	/**
+	 * Whether a value is a usable icon: a Dashicons class name such as `dashicons-admin-generic`.
+	 *
+	 * @param mixed $icon The value.
+	 *
+	 * @return bool
+	 */
+	public static function is_icon( $icon ): bool {
+		return is_string( $icon ) && 1 === preg_match( '/^dashicons-[a-z0-9][a-z0-9-]*$/D', $icon );
+	}
+
+	/**
+	 * The markup of an icon, hidden from assistive technology: the label next to it stays the name.
+	 *
+	 * @param mixed $icon A Dashicons class name.
+	 *
+	 * @return string Escaped markup; empty for no icon or one that is not valid.
+	 */
+	public static function icon( $icon ): string {
+		return self::is_icon( $icon ) ? '<span class="dashicons ' . esc_attr( (string) $icon ) . '" aria-hidden="true"></span>' : '';
+	}
+
+	/**
 	 * The opening markup of a field group or a panel: a fieldset with a legend, in a details element when collapsed.
 	 *
 	 * @param string $dom_id    Base of the DOM ids.
@@ -174,16 +196,17 @@ final class Form_Parts {
 	 * @param bool   $collapsed Whether it is folded into a details element.
 	 * @param bool   $open      Whether the details element starts open.
 	 * @param bool   $is_panel  Whether it is a panel of the module, not a group of fields: it also gets the panel classes.
+	 * @param string $icon      Dashicons class name drawn before the title; none when empty or not valid.
 	 *
 	 * @return string Escaped markup.
 	 */
-	public static function frame_open( string $dom_id, string $label, string $text, bool $collapsed, bool $open, bool $is_panel ): string {
+	public static function frame_open( string $dom_id, string $label, string $text, bool $collapsed, bool $open, bool $is_panel, string $icon = '' ): string {
 		$html = '';
 		if ( $collapsed ) {
-			$html .= '<details class="sc-wpun-field-group-details' . ( $is_panel ? ' sc-wpun-form-panel-details' : '' ) . '"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html( $label ) . '</summary>';
+			$html .= '<details class="sc-wpun-field-group-details' . ( $is_panel ? ' sc-wpun-form-panel-details' : '' ) . '"' . ( $open ? ' open' : '' ) . '><summary>' . self::icon( $icon ) . esc_html( $label ) . '</summary>';
 		}
 		$html .= '<fieldset class="sc-wpun-field-group' . ( $is_panel ? ' sc-wpun-form-panel' : '' ) . '"' . ( '' !== $text ? ' aria-describedby="' . esc_attr( $dom_id . '-description' ) . '"' : '' ) . '>';
-		$html .= $collapsed ? '<legend class="screen-reader-text">' . esc_html( $label ) . '</legend>' : '<legend><h3>' . esc_html( $label ) . '</h3></legend>';
+		$html .= $collapsed ? '<legend class="screen-reader-text">' . esc_html( $label ) . '</legend>' : '<legend><h3>' . self::icon( $icon ) . esc_html( $label ) . '</h3></legend>';
 		if ( '' !== $text ) {
 			$html .= '<p class="description" id="' . esc_attr( $dom_id . '-description' ) . '">' . esc_html( $text ) . '</p>';
 		}
@@ -219,7 +242,7 @@ final class Form_Parts {
 	 * A collapsed group starts open when one of its fields has an error.
 	 *
 	 * @param string                               $id_prefix   Start of the DOM id of each group; the group key follows it, cleaned.
-	 * @param array<int|string, array<mixed>>      $groups      The field groups by key: `label`, and optionally `description` and `collapsed`.
+	 * @param array<int|string, array<mixed>>      $groups      The field groups by key: `label`, and optionally `description`, `collapsed` and `icon`.
 	 * @param array<string, array<string, string>> $buckets     The markup of the rows, escaped, by group key and field name.
 	 * @param string[]                             $error_names The names of the fields that have an error.
 	 *
@@ -239,7 +262,7 @@ final class Form_Parts {
 			$collapsed = true === ( $group['collapsed'] ?? false );
 			$open      = array() !== array_intersect_key( array_flip( $error_names ), $rows );
 
-			$html .= self::frame_open( $dom_id, $label, $text, $collapsed, $open, false ) . self::table( $rows ) . self::frame_close( $collapsed );
+			$html .= self::frame_open( $dom_id, $label, $text, $collapsed, $open, false, isset( $group['icon'] ) && is_string( $group['icon'] ) ? $group['icon'] : '' ) . self::table( $rows ) . self::frame_close( $collapsed );
 		}
 
 		return $html;

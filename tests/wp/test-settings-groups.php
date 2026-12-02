@@ -269,6 +269,91 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A group keeps its icon and tab icon, and has none by default.
+	 */
+	public function test_a_group_keeps_its_icons() {
+		$results = $this->in_action(
+			fn() => array(
+				sc_wpun_register_settings_group(
+					'acme',
+					array(
+						'label'    => 'Acme',
+						'icon'     => 'dashicons-star-filled',
+						'tab_icon' => 'dashicons-admin-generic',
+					),
+					$this->kill_switch()
+				),
+				sc_wpun_register_settings_group( 'plain', array( 'label' => 'Plain' ), $this->kill_switch() ),
+			)
+		);
+		$this->assertSame( array( true, true ), $results );
+
+		$groups = sc_wpun_settings_groups();
+		$this->assertSame( 'dashicons-star-filled', $groups['acme']['icon'] );
+		$this->assertSame( 'dashicons-admin-generic', $groups['acme']['tab_icon'] );
+		$this->assertSame( '', $groups['plain']['icon'] );
+		$this->assertSame( '', $groups['plain']['tab_icon'] );
+		$this->assertSame( array(), $this->notices );
+	}
+
+	/**
+	 * Values that are not an icon.
+	 *
+	 * @return array
+	 */
+	public function data_bad_icons() {
+		return array(
+			'empty'       => array( '' ),
+			'bare prefix' => array( 'dashicons-' ),
+			'upper case'  => array( 'Dashicons-Foo' ),
+			'space'       => array( 'dashicons-foo bar' ),
+			'markup'      => array( 'dashicons-foo"><script>' ),
+			'url'         => array( 'https://example.com/icon.png' ),
+			'array'       => array( array( 'dashicons-foo' ) ),
+			'integer'     => array( 5 ),
+		);
+	}
+
+	/**
+	 * A bad icon or tab icon is dropped with a notice, and the group still registers.
+	 *
+	 * @dataProvider data_bad_icons
+	 *
+	 * @param mixed $value The value.
+	 */
+	public function test_a_bad_icon_is_dropped_and_the_group_registers( $value ) {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+
+		$this->assertTrue(
+			$this->register(
+				'acme',
+				$this->kill_switch(),
+				array(
+					'icon'     => $value,
+					'tab_icon' => 'dashicons-admin-generic',
+				)
+			)
+		);
+
+		$groups = sc_wpun_settings_groups();
+		$this->assertSame( '', $groups['acme']['icon'] );
+		$this->assertSame( 'dashicons-admin-generic', $groups['acme']['tab_icon'] );
+		$this->assertSame( 1, $this->registration_notices() );
+	}
+
+	/**
+	 * A bad tab icon is dropped the same way.
+	 */
+	public function test_a_bad_tab_icon_is_dropped_and_the_group_registers() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+
+		$this->assertTrue( $this->register( 'acme', $this->kill_switch(), array( 'tab_icon' => 'Dashicons-Foo' ) ) );
+
+		$this->assertSame( '', sc_wpun_settings_groups()['acme']['tab_icon'] );
+		$this->assertSame( 1, $this->registration_notices() );
+	}
+
+	/**
 	 * The action fires after the channels, once, and a read inside it does not fire it again.
 	 */
 	public function test_the_action_fires_once_after_the_channels() {

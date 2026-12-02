@@ -509,6 +509,63 @@ class Settings_Page {
 	}
 
 	/**
+	 * The icons of the tabs, as slug => Dashicons class name.
+	 *
+	 * Only the visible tabs have one: an icon for a tab that is hidden or unknown draws nothing.
+	 *
+	 * @param array<string, string> $tabs Visible tabs.
+	 *
+	 * @return array<string, string>
+	 */
+	public function tab_icons( array $tabs ): array {
+		$defaults = array(
+			'general'  => 'dashicons-admin-generic',
+			'channels' => 'dashicons-megaphone',
+			'muted'    => 'dashicons-controls-volumeoff',
+			'about'    => 'dashicons-info-outline',
+		);
+
+		// Icons the settings groups ask for, before the filter so it can still change them.
+		$defaults += $this->group_form->tab_icons();
+
+		/**
+		 * Filters the icons of the tabs of the settings screen.
+		 *
+		 * An icon is a Dashicons class name, for example `dashicons-admin-generic`, drawn before the label of the tab. Entries
+		 * whose slug is not a string equal to its `sanitize_key()` form, or whose icon is not a valid class name, are ignored.
+		 * Leave a tab out, or set its icon to an empty string, for a tab without an icon. An icon for a tab that is not shown
+		 * draws nothing. The labels are those of the `sc_wpun_settings_tabs` filter, which keeps its shape.
+		 *
+		 * Example, give an add-on's tab an icon, and the Muted tab another:
+		 *
+		 *     add_filter(
+		 *         'sc_wpun_settings_tab_icons',
+		 *         function ( $icons ) {
+		 *             $icons['mine']  = 'dashicons-star-filled';
+		 *             $icons['muted'] = 'dashicons-hidden';
+		 *             return $icons;
+		 *         }
+		 *     );
+		 *
+		 * @since 3.0.0
+		 *
+		 * @param array<string, string> $icons Dashicons class names keyed by tab slug. Default the icons of `general`, `channels`, `muted` and `about`, and the `tab_icon` of the settings groups.
+		 */
+		$filtered = apply_filters( 'sc_wpun_settings_tab_icons', $defaults );
+
+		$icons = array();
+		if ( is_array( $filtered ) ) {
+			foreach ( $filtered as $slug => $icon ) {
+				if ( is_string( $slug ) && '' !== $slug && sanitize_key( $slug ) === $slug && isset( $tabs[ $slug ] ) && Form_Parts::is_icon( $icon ) ) {
+					$icons[ $slug ] = $icon;
+				}
+			}
+		}
+
+		return $icons;
+	}
+
+	/**
 	 * The tab being shown: the requested one if it is listed, else General.
 	 *
 	 * @param array<string, string> $tabs Visible tabs.
@@ -536,6 +593,7 @@ class Settings_Page {
 		$this->add_tab_actions();
 
 		$tabs    = $this->tabs();
+		$icons   = $this->tab_icons( $tabs );
 		$current = $this->current_tab( $tabs );
 		?>
 		<div class="wrap">
@@ -553,7 +611,7 @@ class Settings_Page {
 
 			<nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'Settings sections', 'wp-updates-notifier' ); ?>">
 				<?php foreach ( $tabs as $slug => $label ) : ?>
-					<a class="nav-tab<?php echo $slug === $current ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( $this->network_context->settings_url( $slug ) ); ?>"<?php echo $slug === $current ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $label ); ?></a>
+					<a class="nav-tab<?php echo $slug === $current ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( $this->network_context->settings_url( $slug ) ); ?>"<?php echo $slug === $current ? ' aria-current="page"' : ''; ?>><?php echo Form_Parts::icon( $icons[ $slug ] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 			</nav>
 
@@ -583,7 +641,7 @@ class Settings_Page {
 		$next_check = wp_next_scheduled( Scheduler::CRON_NAME );
 		?>
 		<section class="sc-wpun-panel">
-		<h2 class="sc-wpun-panel-title"><?php esc_html_e( 'Status', 'wp-updates-notifier' ); ?></h2>
+		<h2 class="sc-wpun-panel-title"><?php echo Form_Parts::icon( 'dashicons-clock' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php esc_html_e( 'Status', 'wp-updates-notifier' ); ?></h2>
 		<p>
 			<span class="description sc-wpun-last-check">
 			<?php
@@ -626,7 +684,7 @@ class Settings_Page {
 		$this->group_form->render_summary( $round['errors'], $anchors );
 		?>
 			<fieldset class="sc-wpun-panel">
-				<legend><h2><?php esc_html_e( 'Settings', 'wp-updates-notifier' ); ?></h2></legend>
+				<legend><h2><?php echo Form_Parts::icon( 'dashicons-admin-generic' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php esc_html_e( 'Settings', 'wp-updates-notifier' ); ?></h2></legend>
 				<table class="form-table" role="presentation">
 					<?php echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Form_Parts. ?>
 				</table>

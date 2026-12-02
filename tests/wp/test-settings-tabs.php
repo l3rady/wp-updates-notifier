@@ -440,4 +440,132 @@ class Test_Settings_Tabs extends WPUN_Test_Case {
 		$this->assertStringContainsString( 'aria-invalid="true"', $html );
 		$this->assertStringNotContainsString( 'bogus', $html, 'The submitted value of the field that failed is not drawn.' );
 	}
+
+	/**
+	 * The icons of the tabs, as slug => class, from the links.
+	 *
+	 * @param DOMXPath $xpath Page.
+	 *
+	 * @return array<string, string>
+	 */
+	private function tab_icons( DOMXPath $xpath ): array {
+		$icons = array();
+		foreach ( $xpath->query( '//nav[@class="nav-tab-wrapper"]/a' ) as $link ) {
+			parse_str( (string) wp_parse_url( $link->getAttribute( 'href' ), PHP_URL_QUERY ), $query );
+			$span = $xpath->query( './span[@aria-hidden="true"]', $link );
+			if ( $span->length > 0 ) {
+				$icons[ $query['tab'] ] = str_replace( 'dashicons ', '', $span->item( 0 )->getAttribute( 'class' ) );
+			}
+		}
+
+		return $icons;
+	}
+
+	/**
+	 * Free's tabs have their icons, before the label, and the labels are unchanged.
+	 */
+	public function test_the_tabs_of_the_plugin_have_icons() {
+		$xpath = $this->xpath( $this->html() );
+
+		$this->assertSame(
+			array(
+				'general'  => 'dashicons-admin-generic',
+				'channels' => 'dashicons-megaphone',
+				'muted'    => 'dashicons-controls-volumeoff',
+				'about'    => 'dashicons-info-outline',
+			),
+			$this->tab_icons( $xpath )
+		);
+		$this->assertSame( 'General', trim( $xpath->query( '//nav/a' )->item( 0 )->textContent ) );
+		$this->assertSame( 'span', $xpath->query( '//nav/a' )->item( 0 )->firstChild->nodeName );
+	}
+
+	/**
+	 * The filter adds, changes and removes icons.
+	 */
+	public function test_the_icon_filter_adds_changes_and_removes() {
+		$this->add_tab( 'mine', 'Mine' );
+		add_filter(
+			'sc_wpun_settings_tab_icons',
+			static function ( $icons ) {
+				$icons['mine']  = 'dashicons-star-filled';
+				$icons['muted'] = 'dashicons-hidden';
+				unset( $icons['about'] );
+				return $icons;
+			}
+		);
+
+		$this->assertSame(
+			array(
+				'general'  => 'dashicons-admin-generic',
+				'channels' => 'dashicons-megaphone',
+				'muted'    => 'dashicons-hidden',
+				'mine'     => 'dashicons-star-filled',
+			),
+			$this->tab_icons( $this->xpath( $this->html() ) )
+		);
+	}
+
+	/**
+	 * Bad slugs and bad values are ignored, and an icon for a tab that is not shown draws nothing.
+	 */
+	public function test_the_icon_filter_ignores_bad_entries() {
+		add_filter(
+			'sc_wpun_settings_tab_icons',
+			static function () {
+				return array(
+					'general'  => 'dashicons-foo"><script>',
+					'channels' => 5,
+					'muted'    => 'Dashicons-Hidden',
+					'about'    => 'https://example.com/x.png',
+					'Bad Slug' => 'dashicons-flag',
+					7          => 'dashicons-flag',
+					'ghost'    => 'dashicons-flag',
+				);
+			}
+		);
+		$html  = $this->html();
+		$xpath = $this->xpath( $html );
+
+		$this->assertSame( array(), $this->tab_icons( $xpath ) );
+		$this->assertStringNotContainsString( 'dashicons-flag', $html );
+		$this->assertStringNotContainsString( '<script>', $html );
+	}
+
+	/**
+	 * A filter that returns something else than an array leaves no icons.
+	 */
+	public function test_the_icon_filter_returning_a_non_array() {
+		add_filter( 'sc_wpun_settings_tab_icons', '__return_false' );
+
+		$this->assertSame( array(), $this->tab_icons( $this->xpath( $this->html() ) ) );
+	}
+
+	/**
+	 * An icon for a hidden tab draws nothing, and the tab filter keeps its shape.
+	 */
+	public function test_an_icon_for_a_hidden_tab_and_the_tab_filter_shape() {
+		$seen = null;
+		add_filter(
+			'sc_wpun_settings_tab_icons',
+			static function ( $icons ) {
+				$icons['nothing_draws_it'] = 'dashicons-flag';
+				return $icons;
+			}
+		);
+		add_filter(
+			'sc_wpun_settings_tabs',
+			static function ( $tabs ) use ( &$seen ) {
+				$seen                     = $tabs;
+				$tabs['nothing_draws_it'] = 'Hidden';
+				return $tabs;
+			}
+		);
+		$xpath = $this->xpath( $this->html() );
+
+		$this->assertSame( array( 'general', 'channels', 'muted', 'about' ), $this->tab_slugs( $xpath ) );
+		$this->assertSame( array( 'general', 'channels', 'muted', 'about' ), array_keys( $seen ) );
+		$this->assertSame( array( 'General', 'Channels', 'Muted', 'About' ), array_values( $seen ) );
+		$this->assertArrayNotHasKey( 'nothing_draws_it', $this->tab_icons( $xpath ) );
+	}
 }

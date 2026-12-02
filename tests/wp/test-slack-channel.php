@@ -63,6 +63,7 @@ class Test_Slack_Channel extends WPUN_Slack_Test_Case {
 
 		$groups = $channel->get_field_groups();
 		$this->assertTrue( $groups['legacy']['collapsed'] );
+		$this->assertSame( 'dashicons-format-chat', $groups['legacy']['icon'] );
 		$this->assertStringContainsString( 'Only legacy webhooks honour these.', $groups['legacy']['description'] );
 	}
 

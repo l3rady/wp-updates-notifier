@@ -39,6 +39,8 @@ add_action(
 );
 ```
 
+To give the panel and its tab an icon, add `'icon' => 'dashicons-admin-generic'` and `'tab_icon' => 'dashicons-admin-generic'` to the arguments next to the `label` (API 1.1.0). The icon is hidden from assistive technology: the label stays the name.
+
 The function returns false, with a `_doing_it_wrong()` notice, when the id, an argument or a schema is not valid, the id is taken, or you call it outside the action. A bad registration is reported once and registers nothing.
 
 ### The action
@@ -61,9 +63,11 @@ The id matches `/^[a-z][a-z0-9_]{1,30}$/` and has no `__`. Use your own prefix, 
 | `description` | Optional text under the title. |
 | `tab` | The tab to show the group on. Default `general`, where its panels go below the plugin's settings, before the save button. Any other slug (lower case letters, digits, `_` and `-`, not `channels`, `muted` or `about`) makes the plugin add that tab and draw every group registered for it. |
 | `tab_label` | The label of that tab. The first group on a tab that gives one names it; without one, the label of the first group on the tab is used. |
+| `icon` | Optional. A [Dashicons](https://developer.wordpress.org/resource/dashicons/) class name, such as `dashicons-admin-generic`, drawn before the title of the panel. It must match `/^dashicons-[a-z0-9][a-z0-9-]*$/`. A value that does not is dropped with a `_doing_it_wrong()` notice, and the group still registers. |
+| `tab_icon` | Optional. The same, for the tab of a group with its own `tab`. The first group on a tab that gives one sets it. The `sc_wpun_settings_tab_icons` filter can change it. |
 | `capability` | The capability needed to save the group. Default: `sc_wpun_capability()`. It can only be stricter: a user needs the screen's capability and this one. |
 | `validate_callback` | `callable( array $clean, array $stored ): array\|WP_Error`, run after the checks of the fields, for checks across fields. Return the values to store, or a `WP_Error`. The error data `field` names the field to put the message on, as for `Channel::validate_settings()`; an error without one is shown in the summary only. |
-| `field_groups` | Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a `label`, and optionally a `description` and `collapsed`, as for [channel fields](writing-a-module.md). A field joins one with its `group` key. |
+| `field_groups` | Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a `label`, and optionally a `description`, `collapsed` and `icon`, as for [channel fields](writing-a-module.md). A field joins one with its `group` key. |
 | `autoload` | Whether the option is loaded on every request. Default `false`. Network options have no autoload. |
 
 ### The fields

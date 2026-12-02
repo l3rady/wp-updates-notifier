@@ -585,7 +585,7 @@ class Channel_Form {
 		$external = $is_new ? null : $this->store->external_source( $id, 'enabled' );
 		?>
 		<fieldset class="sc-wpun-form-section">
-		<legend><h3><?php esc_html_e( 'Channel', 'wp-updates-notifier' ); ?></h3></legend>
+		<legend><h3><?php echo Form_Parts::icon( 'dashicons-megaphone' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php esc_html_e( 'Channel', 'wp-updates-notifier' ); ?></h3></legend>
 		<table class="form-table" role="presentation">
 			<tbody>
 				<?php
@@ -639,7 +639,7 @@ class Channel_Form {
 		$notes = $this->global_notes();
 		?>
 		<fieldset class="sc-wpun-form-section">
-		<legend><h3><?php esc_html_e( 'Routing', 'wp-updates-notifier' ); ?></h3></legend>
+		<legend><h3><?php echo Form_Parts::icon( 'dashicons-randomize' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php esc_html_e( 'Routing', 'wp-updates-notifier' ); ?></h3></legend>
 		<table class="form-table" role="presentation">
 			<tbody>
 				<?php
@@ -709,7 +709,7 @@ class Channel_Form {
 		if ( is_string( $custom ) ) {
 			?>
 			<fieldset class="sc-wpun-form-section">
-			<legend><h3><?php esc_html_e( 'Settings', 'wp-updates-notifier' ); ?></h3></legend>
+			<legend><h3><?php echo Form_Parts::icon( 'dashicons-admin-settings' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built. ?><?php esc_html_e( 'Settings', 'wp-updates-notifier' ); ?></h3></legend>
 			<div class="sc-wpun-custom-settings">
 				<?php echo $custom; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup of the channel module. ?>
 			</div>
@@ -747,7 +747,7 @@ class Channel_Form {
 
 		// Fields without a group first, under "Settings"; then each group that has fields, in the order declared, as a section of its own.
 		if ( array() !== ( $buckets[''] ?? array() ) ) {
-			$this->put( '<fieldset class="sc-wpun-form-section"><legend><h3>' . esc_html__( 'Settings', 'wp-updates-notifier' ) . '</h3></legend>' );
+			$this->put( '<fieldset class="sc-wpun-form-section"><legend><h3>' . Form_Parts::icon( 'dashicons-admin-settings' ) . esc_html__( 'Settings', 'wp-updates-notifier' ) . '</h3></legend>' );
 			$this->put( Form_Parts::table( $buckets[''] ) );
 			$this->put( '</fieldset>' );
 		}
@@ -773,7 +773,7 @@ class Channel_Form {
 			$dom_id    = 'sc_wpun_channel_panel_' . preg_replace( '/[^A-Za-z0-9_-]/', '_', (string) $panel_id );
 			$collapsed = $panel['collapsed'];
 
-			$this->put( Form_Parts::frame_open( $dom_id, $panel['label'], $panel['description'], $collapsed, false, true ) );
+			$this->put( Form_Parts::frame_open( $dom_id, $panel['label'], $panel['description'], $collapsed, false, true, $panel['icon'] ) );
 			echo '<div class="sc-wpun-form-panel-content">' . $panel['content'] . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup of the channel module, escaped by it like a custom field.
 			$this->put( Form_Parts::frame_close( $collapsed ) );
 		}

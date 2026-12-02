@@ -147,6 +147,7 @@ class Slack_Channel extends Channel {
 		return array(
 			'legacy' => array(
 				'label'       => __( 'Name, icon and channel', 'wp-updates-notifier' ),
+				'icon'        => 'dashicons-format-chat',
 				'description' => __( 'Only legacy webhooks honour these. Webhooks of Slack apps always post as the app, to the channel chosen when the webhook was created.', 'wp-updates-notifier' ),
 				'collapsed'   => true,
 			),

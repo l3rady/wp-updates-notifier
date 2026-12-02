@@ -444,6 +444,36 @@ class Test_Field_Groups extends WPUN_Test_Case {
 	}
 
 	/**
+	 * An icon is drawn in the heading of an open group and the summary of a collapsed one; a bad one is ignored.
+	 */
+	public function test_the_icon_of_a_group_is_drawn_and_a_bad_one_ignored() {
+		$groups                  = $this->groups();
+		$groups['alpha']['icon'] = 'dashicons-star-filled';
+		$groups['beta']['icon']  = 'dashicons-foo"><script>';
+		$this->register( $this->grouped_fields(), $groups );
+		$xpath = $this->form();
+
+		$this->assertSame( 1, $xpath->query( '//fieldset[@class="sc-wpun-field-group"]/legend/h3/span[@class="dashicons dashicons-star-filled"][@aria-hidden="true"]' )->length );
+		$this->assertSame( 'Alpha group', $this->text( $xpath, '//fieldset[@class="sc-wpun-field-group"]/legend/h3[span]' ) );
+		$this->assertSame( 0, $xpath->query( '//details/summary/span' )->length );
+		$this->assertSame( 0, $xpath->query( '//script' )->length );
+		$this->assertSame( 'Beta group', $this->text( $xpath, '//details/summary' ) );
+	}
+
+	/**
+	 * A collapsed group has its icon in the summary, and its hidden legend has none.
+	 */
+	public function test_the_icon_of_a_collapsed_group_is_in_the_summary() {
+		$groups                 = $this->groups();
+		$groups['beta']['icon'] = 'dashicons-visibility';
+		$this->register( $this->grouped_fields(), $groups );
+		$xpath = $this->form();
+
+		$this->assertSame( 1, $xpath->query( '//details/summary/span[@class="dashicons dashicons-visibility"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//details/fieldset/legend/span' )->length, 'The hidden legend has no icon.' );
+	}
+
+	/**
 	 * The email form has its two groups.
 	 */
 	public function test_the_email_form_has_two_groups() {
@@ -452,6 +482,8 @@ class Test_Field_Groups extends WPUN_Test_Case {
 		$this->assertSame( 'Recipients', $this->text( $xpath, '(//fieldset[@class="sc-wpun-field-group"])[1]/legend' ) );
 		$this->assertSame( 'Message', $this->text( $xpath, '(//fieldset[@class="sc-wpun-field-group"])[2]/legend' ) );
 		$this->assertSame( 2, $xpath->query( '//fieldset[@class="sc-wpun-field-group"]' )->length );
+		$this->assertSame( 1, $xpath->query( '(//fieldset[@class="sc-wpun-field-group"])[1]/legend/h3/span[@class="dashicons dashicons-groups"][@aria-hidden="true"]' )->length );
+		$this->assertSame( 1, $xpath->query( '(//fieldset[@class="sc-wpun-field-group"])[2]/legend/h3/span[@class="dashicons dashicons-email-alt"]' )->length );
 		$this->assertSame(
 			array( 'settings[to]' ),
 			$this->names( $xpath, '(//fieldset[@class="sc-wpun-field-group"])[1]/table//input' )

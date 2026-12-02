@@ -138,8 +138,31 @@ final class Settings_Groups {
 			return false;
 		}
 
+		$icons = array();
+		foreach ( array( 'icon', 'tab_icon' ) as $key ) {
+			if ( isset( $args[ $key ] ) && ! Admin\Form_Parts::is_icon( $args[ $key ] ) ) {
+				_doing_it_wrong(
+					'sc_wpun_register_settings_group',
+					// Same message as for any other argument that is not valid.
+					esc_html(
+						sprintf(
+							// translators: %s: Name of an argument.
+							__( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ),
+							$key
+						)
+					),
+					'3.0.0'
+				);
+				$icons[ $key ] = '';
+				continue;
+			}
+			$icons[ $key ] = (string) ( $args[ $key ] ?? '' );
+		}
+
 		$this->groups[ $group ] = array(
 			'label'             => $args['label'],
+			'icon'              => $icons['icon'],
+			'tab_icon'          => $icons['tab_icon'],
 			'description'       => (string) ( $args['description'] ?? '' ),
 			'tab'               => (string) ( $args['tab'] ?? 'general' ),
 			'tab_label'         => (string) ( $args['tab_label'] ?? '' ),

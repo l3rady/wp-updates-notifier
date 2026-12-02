@@ -364,6 +364,56 @@ class Test_Settings_Group_Form extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The icon of a group is drawn in its heading, the tab icon on the tab, and the first group with a tab icon wins.
+	 */
+	public function test_the_icon_and_the_tab_icon_are_drawn() {
+		$this->register(
+			array(
+				'one' => array(
+					'args'   => array(
+						'label' => 'One',
+						'tab'   => 'shared',
+						'icon'  => 'dashicons-star-filled',
+					),
+					'fields' => $this->fields(),
+				),
+				'two' => array(
+					'args'   => array(
+						'label'    => 'Two',
+						'tab'      => 'shared',
+						'tab_icon' => 'dashicons-hammer',
+					),
+					'fields' => $this->fields(),
+				),
+				'tre' => array(
+					'args'   => array(
+						'label'    => 'Three',
+						'tab'      => 'shared',
+						'tab_icon' => 'dashicons-admin-tools',
+					),
+					'fields' => $this->fields(),
+				),
+				'gen' => array(
+					'args'   => array(
+						'label'    => 'General group',
+						'tab_icon' => 'dashicons-flag',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		$this->admin();
+
+		$this->assertSame( array( 'shared' => 'dashicons-hammer' ), sc_wpun()->settings_group_form()->tab_icons() );
+
+		$xpath = $this->xpath( $this->html( 'shared' ) );
+		$this->assertSame( 1, $xpath->query( '//nav/a[contains(@class,"nav-tab")][normalize-space()="One"]/span[@class="dashicons dashicons-hammer"][@aria-hidden="true"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//div[@id="sc_wpun_group_one"]//legend/h2/span[@class="dashicons dashicons-star-filled"][@aria-hidden="true"]' )->length );
+		$this->assertSame( 'One', trim( $xpath->query( '//div[@id="sc_wpun_group_one"]//legend/h2' )->item( 0 )->textContent ) );
+		$this->assertSame( 0, $xpath->query( '//div[@id="sc_wpun_group_two"]//legend/h2/span' )->length );
+	}
+
+	/**
 	 * The tab is labelled by the first group that gave a tab label, else by the first group.
 	 */
 	public function test_the_tab_label_falls_back() {
