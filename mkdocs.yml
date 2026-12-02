@@ -39,6 +39,7 @@ nav:
       - Muting from code: developers/muting-from-code.md
       - Configuration sources: developers/configuration-sources.md
       - Settings groups: developers/settings-groups.md
+      - Admin screens: developers/admin-screens.md
       - Webhook payload: developers/webhook-payload.md
       - Hook reference: developers/hooks.md
       - Stability and deprecation: developers/stability.md
