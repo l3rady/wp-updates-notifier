@@ -8,7 +8,7 @@
 namespace WPUN;
 
 if ( ! defined( 'ABSPATH' ) ) {
-	exit; // Not loaded by WordPress.
+	exit; // coverage-ignore -- Not loaded by WordPress; the tests always load it inside WordPress.
 }
 
 /**

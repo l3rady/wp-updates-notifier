@@ -232,6 +232,17 @@ class Test_Update_Check_Failed extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A URL without a path is not an update request.
+	 */
+	public function test_url_without_path_is_ignored() {
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+		$watcher->record( new WP_Error( 'http_request_failed', 'x' ), 'response', 'X', array(), 'https://api.wordpress.org' );
+
+		$this->assertSame( array(), $watcher->stop() );
+	}
+
+	/**
 	 * A dry run fires nothing.
 	 */
 	public function test_dry_run_does_not_fire() {
