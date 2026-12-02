@@ -1555,6 +1555,47 @@ Code outside the plugin reads the result with `sc_wpun_capability()`.
 
 Fired in `includes/admin/class-settings-page.php`.
 
+### `sc_wpun_channel_row_actions`
+
+*Filter*, since 3.0.0
+
+Filters the actions of a row of the Channels tab.
+
+Each value is markup, escaped by whoever adds it. An action that changes something must be a form
+that posts with a security token, built with sc_wpun_channel_action_form(), never a plain link.
+The array order is the display order. A key becomes the class of the item, after
+sanitize_html_class(). A non-string value, or a key that is empty after that, is dropped.
+
+Example:
+
+```php
+add_filter(
+    'sc_wpun_channel_row_actions',
+    function ( $actions, $instance, $channel, $row ) {
+        if ( ! $row['code_defined'] ) {
+            $actions['myaddon-reset'] = sc_wpun_channel_action_form(
+                'myaddon_reset',
+                $instance->get_id(),
+                __( 'Reset log', 'myaddon' ),
+                sprintf( __( 'Reset the log of %s', 'myaddon' ), $instance->get_label() )
+            );
+        }
+        return $actions;
+    },
+    10,
+    4
+);
+```
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$actions` | `array<string, string>` | Markup of each action, keyed by a class name. Free's keys, in order: edit, sc-wpun-test, sc-wpun-duplicate, sc-wpun-toggle, trash. |
+| `$instance` | `Channel_Instance` | The instance of the row. |
+| `$channel` | `Channel` | Its module. |
+| `$row` | `array{code_defined: bool, external: bool}` | Whether the instance is defined in code, and whether an external source sets `enabled`. |
+
+Fired in `includes/admin/class-channels-tab.php`.
+
 ### `sc_wpun_settings_tab_icons`
 
 *Filter*, since 3.0.0

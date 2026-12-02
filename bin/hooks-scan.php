@@ -360,7 +360,7 @@ function wpun_hook_sections(): array {
 		'Channels and fields' => array( 'sc_wpun_register_channels', 'sc_wpun_register_settings', 'sc_wpun_settings_group_saved', 'sc_wpun_channels', 'sc_wpun_channel_deleted', 'sc_wpun_channel_rejected', 'sc_wpun_channel_fields', 'sc_wpun_channel_field_groups', 'sc_wpun_channel_form_panels', 'sc_wpun_field_types', 'sc_wpun_slack_allowed_hosts' ),
 		'Configuration'       => array( 'sc_wpun_config_', 'sc_wpun_load_from_env', 'sc_wpun_default_settings', 'sc_wpun_get_options_filter', 'sc_wpun_put_options_filter' ),
 		'Muting'              => array( 'sc_wpun_mutes', 'sc_wpun_pre_mute', 'sc_wpun_pre_unmute', 'sc_wpun_mute_capability', 'sc_wpun_item_muted', 'sc_wpun_item_unmuted', 'sc_wpun_mute_ended', 'sc_wpun_snooze_durations', 'sc_wpun_mute_source_label' ),
-		'Settings screen'     => array( 'sc_wpun_capability', 'sc_wpun_settings_tab', 'sc_wpun_before_channel_form', 'sc_wpun_after_channel_form' ),
+		'Settings screen'     => array( 'sc_wpun_capability', 'sc_wpun_settings_tab', 'sc_wpun_before_channel_form', 'sc_wpun_after_channel_form', 'sc_wpun_channel_row_actions' ),
 	);
 }
 

@@ -808,4 +808,272 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	public function test_version_constant_matches_the_header() {
 		$this->assertSame( get_plugin_data( SC_WPUN_FILE, false, false )['Version'], SC_WPUN_VERSION );
 	}
+
+	/**
+	 * Hook the row actions filter, recording what it receives.
+	 *
+	 * @param callable $change Gets the actions and returns the result.
+	 * @return array<int, array> What each call received: actions, instance, channel, row.
+	 */
+	private function filter_actions( callable $change ): array {
+		$calls = array();
+		add_filter(
+			'sc_wpun_channel_row_actions',
+			static function ( $actions, $instance, $channel, $row ) use ( &$calls, $change ) {
+				$calls[] = array( $actions, $instance, $channel, $row );
+				return $change( $actions );
+			},
+			10,
+			4
+		);
+
+		return $calls;
+	}
+
+	/**
+	 * The classes and texts of the row actions of an instance.
+	 *
+	 * @param DOMXPath $xpath Page.
+	 * @param string   $id    Instance id.
+	 * @return array<string, string>
+	 */
+	private function row_items( DOMXPath $xpath, string $id ): array {
+		$items = array();
+		foreach ( $xpath->query( '//tr[@data-id="' . $id . '"]//div[contains(concat(" ",@class," ")," row-actions ")]/span' ) as $span ) {
+			$items[ $span->getAttribute( 'class' ) ] = trim( preg_replace( '/\s+/', ' ', $span->textContent ) );
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The filter adds a link and a form, and the separators follow the result.
+	 */
+	public function test_row_actions_filter_adds_actions() {
+		add_filter(
+			'sc_wpun_channel_row_actions',
+			static function ( $actions, $instance ) {
+				$actions['myaddon-preview'] = '<a href="https://example.org/">Preview</a>';
+				$actions['myaddon-reset']   = sc_wpun_channel_action_form( 'myaddon_reset', $instance->get_id(), 'Reset log', 'Reset the log of ' . $instance->get_label() );
+				return $actions;
+			},
+			10,
+			2
+		);
+		$xpath = $this->tab();
+
+		$items = $this->row_items( $xpath, 'email' );
+		$this->assertSame( array( 'edit', 'sc-wpun-test', 'sc-wpun-duplicate', 'sc-wpun-toggle', 'trash', 'myaddon-preview', 'myaddon-reset' ), array_keys( $items ) );
+		$this->assertSame( 'Delete |', $items['trash'] );
+		$this->assertSame( 'Preview |', $items['myaddon-preview'] );
+		$this->assertSame( 'Reset log', $items['myaddon-reset'] );
+		$this->assertSame( 1, $xpath->query( '//tr[@data-id="email"]//span[@class="myaddon-reset"]/form[@class="sc-wpun-row-action"]/button[@aria-label="Reset the log of Email"]' )->length );
+	}
+
+	/**
+	 * The filter removes and reorders free's own actions.
+	 */
+	public function test_row_actions_filter_removes_and_reorders() {
+		$this->filter_actions(
+			static function ( $actions ) {
+				unset( $actions['sc-wpun-duplicate'], $actions['edit'] );
+				return array_reverse( $actions, true );
+			}
+		);
+		$items = $this->row_items( $this->tab(), 'email' );
+
+		$this->assertSame( array( 'trash', 'sc-wpun-toggle', 'sc-wpun-test' ), array_keys( $items ) );
+		$this->assertSame( array( 'Delete |', 'Disable |', 'Send test' ), array_values( $items ) );
+	}
+
+	/**
+	 * The filter gets the instance, the module and the flags of a normal, a code-defined and an external row.
+	 */
+	public function test_row_actions_filter_arguments() {
+		$source = new Test_Config_Source( array( 'SC_WPUN_CHANNEL_EXTERNAL__ENABLED' => 'true' ) );
+		add_filter(
+			'sc_wpun_config_sources',
+			static function ( $sources ) use ( $source ) {
+				$sources[] = $source;
+				return $sources;
+			}
+		);
+		sc_wpun_channels()->save( new Channel_Instance( 'external', 'email', 'External', true, array( 'to' => 'e@example.org' ) ) );
+		$this->define_in_code();
+
+		$seen = array();
+		add_filter(
+			'sc_wpun_channel_row_actions',
+			static function ( $actions, $instance, $channel, $row ) use ( &$seen ) {
+				$seen[ $instance->get_id() ] = array( $instance, $channel, $row );
+				return $actions;
+			},
+			10,
+			4
+		);
+		$this->tab();
+
+		$this->assertSame( array( 'code_defined' => false, 'external' => false ), $seen['email'][2] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( array( 'code_defined' => true, 'external' => false ), $seen['ops_code'][2] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( array( 'code_defined' => false, 'external' => true ), $seen['external'][2] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		foreach ( $seen as $id => $args ) {
+			$this->assertInstanceOf( Channel_Instance::class, $args[0] );
+			$this->assertSame( $id, $args[0]->get_id() );
+			$this->assertSame( sc_wpun_channel( 'email' ), $args[1] );
+		}
+	}
+
+	/**
+	 * Free's items reach the filter unchanged.
+	 */
+	public function test_row_actions_filter_receives_free_items() {
+		$received = null;
+		add_filter(
+			'sc_wpun_channel_row_actions',
+			static function ( $actions, $instance ) use ( &$received ) {
+				if ( 'email' === $instance->get_id() ) {
+					$received = $actions;
+				}
+				return $actions;
+			},
+			10,
+			2
+		);
+		$this->tab();
+
+		$this->assertSame( array( 'edit', 'sc-wpun-test', 'sc-wpun-duplicate', 'sc-wpun-toggle', 'trash' ), array_keys( $received ) );
+	}
+
+	/**
+	 * A result that is not an array leaves free's actions.
+	 */
+	public function test_row_actions_filter_non_array_falls_back() {
+		$this->filter_actions( static fn() => 'nope' );
+
+		$this->assertSame( array( 'edit', 'sc-wpun-test', 'sc-wpun-duplicate', 'sc-wpun-toggle', 'trash' ), array_keys( $this->row_items( $this->tab(), 'email' ) ) );
+	}
+
+	/**
+	 * A value that is not a string and a key that is empty once sanitised are dropped; other keys become safe classes.
+	 */
+	public function test_row_actions_filter_drops_bad_items_and_sanitises_keys() {
+		$this->filter_actions(
+			static fn() => array(
+				'good'            => 'Good',
+				'not-a-string'    => 42,
+				'an array'        => array( 'x' ),
+				'!!!'             => 'Empty key',
+				'has space"quote' => 'Spaced',
+				7                 => 'Numeric',
+			)
+		);
+		$xpath = $this->tab();
+		$items = $this->row_items( $xpath, 'email' );
+
+		$this->assertSame( array( 'good', 'hasspacequote', '7' ), array_map( 'strval', array_keys( $items ) ) );
+		$this->assertSame( array( 'Good |', 'Spaced |', 'Numeric' ), array_values( $items ) );
+	}
+
+	/**
+	 * A code-defined row whose filtered result is empty has no actions div, and one that gains an action has it.
+	 */
+	public function test_row_actions_filter_empty_result_has_no_div() {
+		$this->define_in_code();
+		$this->filter_actions( static fn() => array() );
+		$xpath = $this->tab();
+
+		$this->assertSame( 1, $xpath->query( '//tr[@data-id="ops_code"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//div[contains(concat(" ",@class," ")," row-actions ")]' )->length );
+	}
+
+	/**
+	 * Unavailable instances are not listed with actions and do not run the filter.
+	 */
+	public function test_row_actions_filter_does_not_run_for_unavailable() {
+		$this->store_retired();
+		$ids = array();
+		add_filter(
+			'sc_wpun_channel_row_actions',
+			static function ( $actions, $instance ) use ( &$ids ) {
+				$ids[] = $instance->get_id();
+				return $actions;
+			},
+			10,
+			2
+		);
+		$this->tab();
+
+		$this->assertSame( array( 'email' ), $ids );
+	}
+
+	/**
+	 * The form helper gives the markup free's own forms have.
+	 */
+	public function test_channel_action_form_markup() {
+		$html = sc_wpun_channel_action_form( 'myaddon_reset', 'email', 'Reset <log>', 'Reset the "log"' );
+
+		$xpath = $this->dom( $html );
+		$this->assertSame( 1, $xpath->query( '//form[@class="sc-wpun-row-action"][@method="post"][@action="' . admin_url( 'admin-post.php' ) . '"]' )->length );
+		$this->assertSame( 'myaddon_reset', $xpath->query( '//input[@name="action"]/@value' )->item( 0 )->nodeValue );
+		$this->assertSame( 'email', $xpath->query( '//input[@name="id"]/@value' )->item( 0 )->nodeValue );
+		$this->assertSame( 0, $xpath->query( '//*[@id]' )->length );
+		$this->assertNotFalse( wp_verify_nonce( $xpath->query( '//input[@name="_wpnonce"]/@value' )->item( 0 )->nodeValue, 'myaddon_reset_email' ) );
+		$button = $xpath->query( '//button[@type="submit"][@class="button-link"]' );
+		$this->assertSame( 'Reset the "log"', $button->item( 0 )->getAttribute( 'aria-label' ) );
+		$this->assertSame( 'Reset <log>', $button->item( 0 )->textContent );
+	}
+
+	/**
+	 * An action that starts with sc_wpun_ and is not free's is flagged; free's own are not.
+	 */
+	public function test_channel_action_form_flags_the_plugin_prefix() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_channel_action_form' );
+		$html = sc_wpun_channel_action_form( 'sc_wpun_myaddon_reset', 'email', 'Reset', 'Reset Email' );
+
+		$this->assertStringContainsString( 'sc_wpun_myaddon_reset', $html, 'The markup is still returned.' );
+	}
+
+	/**
+	 * Free's own actions do not trigger the notice.
+	 */
+	public function test_channel_action_form_accepts_free_actions() {
+		foreach ( array( Channels_Tab::TEST_ACTION, Channels_Tab::TOGGLE_ACTION, Channels_Tab::DUPLICATE_ACTION, Channels_Tab::DELETE_ACTION ) as $action ) {
+			$this->assertStringContainsString( $action, sc_wpun_channel_action_form( $action, 'email', 'Go', 'Go Email' ) );
+		}
+		$this->assertStringContainsString( 'myaddon_x', sc_wpun_channel_action_form( 'myaddon_x', 'email', 'Go', 'Go Email' ) );
+	}
+
+	/**
+	 * A notice from sc_wpun_admin_notice() is shown once, escaped, with the class of its kind.
+	 */
+	public function test_admin_notice_is_shown_once_and_escaped() {
+		sc_wpun_admin_notice( 'Done <script>alert(1)</script>' );
+		$xpath = $this->tab();
+
+		$this->assertSame( 1, $xpath->query( '//div[contains(@class,"sc-wpun-notice")][contains(@class,"notice-success")]' )->length );
+		$this->assertSame( 0, $xpath->query( '//script' )->length );
+		$this->assertStringContainsString( 'Done <script>alert(1)</script>', $xpath->query( '//div[contains(@class,"sc-wpun-notice")]' )->item( 0 )->textContent );
+		$this->assertSame( 0, $this->tab()->query( '//div[contains(@class,"sc-wpun-notice")]' )->length, 'Shown once.' );
+
+		sc_wpun_admin_notice( 'First' );
+		sc_wpun_admin_notice( 'Failed', false );
+		$xpath = $this->tab();
+		$this->assertSame( 1, $xpath->query( '//div[contains(@class,"sc-wpun-notice")]' )->length, 'The second replaces the first.' );
+		$this->assertSame( 1, $xpath->query( '//div[contains(@class,"notice-error")][contains(@class,"sc-wpun-notice")]' )->length );
+	}
+
+	/**
+	 * A notice queued on one site of a network is not shown on another.
+	 */
+	public function test_admin_notice_is_not_shown_on_another_site() {
+		$this->require_multisite();
+		sc_wpun_admin_notice( 'Only here' );
+		$other = self::factory()->blog->create();
+
+		switch_to_blog( $other );
+		$this->assertNull( sc_wpun()->notices()->take() );
+		restore_current_blog();
+
+		$this->assertSame( 'Only here', sc_wpun()->notices()->take()['message'] );
+	}
 }

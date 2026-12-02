@@ -342,7 +342,11 @@ class Channels_Tab {
 				<?php if ( $code_defined ) : ?>
 					<span class="sc-wpun-code-defined description"><?php esc_html_e( 'Defined in code', 'wp-updates-notifier' ); ?></span>
 				<?php endif; ?>
-				<?php $this->render_row_actions( $instance, $channel, $code_defined, null !== $external ); ?>
+				<?php
+				if ( null !== $channel ) {
+					$this->render_row_actions( $instance, $channel, $code_defined, null !== $external );
+				}
+				?>
 				<button type="button" class="toggle-row"><span class="screen-reader-text"><?php esc_html_e( 'Show more details', 'wp-updates-notifier' ); ?></span></button>
 			</td>
 			<td class="sc-wpun-channel-module" data-colname="<?php esc_attr_e( 'Module', 'wp-updates-notifier' ); ?>"><?php echo esc_html( null === $channel ? $instance->get_type() : $channel->get_label() ); ?></td>
@@ -367,13 +371,13 @@ class Channels_Tab {
 	 * enable switch is left out when something outside the database sets it.
 	 *
 	 * @param Channel_Instance $instance      The instance.
-	 * @param Channel|null     $channel       Its module, if it is registered.
+	 * @param Channel          $channel       Its module.
 	 * @param bool             $code_defined  Whether the instance is defined in code.
 	 * @param bool             $external_flag Whether an external source sets `enabled`.
 	 *
 	 * @return void
 	 */
-	private function render_row_actions( Channel_Instance $instance, ?Channel $channel, bool $code_defined, bool $external_flag ): void {
+	private function render_row_actions( Channel_Instance $instance, Channel $channel, bool $code_defined, bool $external_flag ): void {
 		$id    = $instance->get_id();
 		$label = $instance->get_label();
 		$items = array();
@@ -383,29 +387,75 @@ class Channels_Tab {
 			$edit_name     = sprintf( __( 'Edit %s', 'wp-updates-notifier' ), $label );
 			$items['edit'] = '<a class="sc-wpun-edit" href="' . esc_url( $this->form->tab_url( array( 'action' => 'edit', 'id' => $id ) ) ) . '" aria-label="' . esc_attr( $edit_name ) . '">' . esc_html__( 'Edit', 'wp-updates-notifier' ) . '</a>'; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 		}
-		if ( null !== $channel && $channel->supports( 'test_message' ) ) {
+		if ( $channel->supports( 'test_message' ) ) {
 			// translators: %s: Label of the channel.
 			$action_name           = sprintf( __( 'Send test to %s', 'wp-updates-notifier' ), $label );
-			$items['sc-wpun-test'] = $this->action_form( self::TEST_ACTION, $id, __( 'Send test', 'wp-updates-notifier' ), $action_name );
+			$items['sc-wpun-test'] = sc_wpun_channel_action_form( self::TEST_ACTION, $id, __( 'Send test', 'wp-updates-notifier' ), $action_name );
 		}
 		if ( ! $code_defined ) {
 			// translators: %s: Label of the channel.
 			$action_name                = sprintf( __( 'Duplicate %s', 'wp-updates-notifier' ), $label );
-			$items['sc-wpun-duplicate'] = $this->action_form( self::DUPLICATE_ACTION, $id, __( 'Duplicate', 'wp-updates-notifier' ), $action_name );
+			$items['sc-wpun-duplicate'] = sc_wpun_channel_action_form( self::DUPLICATE_ACTION, $id, __( 'Duplicate', 'wp-updates-notifier' ), $action_name );
 			if ( ! $external_flag ) {
 				if ( $instance->is_enabled() ) {
 					// translators: %s: Label of the channel.
 					$action_name             = sprintf( __( 'Disable %s', 'wp-updates-notifier' ), $label );
-					$items['sc-wpun-toggle'] = $this->action_form( self::TOGGLE_ACTION, $id, __( 'Disable', 'wp-updates-notifier' ), $action_name );
+					$items['sc-wpun-toggle'] = sc_wpun_channel_action_form( self::TOGGLE_ACTION, $id, __( 'Disable', 'wp-updates-notifier' ), $action_name );
 				} else {
 					// translators: %s: Label of the channel.
 					$action_name             = sprintf( __( 'Enable %s', 'wp-updates-notifier' ), $label );
-					$items['sc-wpun-toggle'] = $this->action_form( self::TOGGLE_ACTION, $id, __( 'Enable', 'wp-updates-notifier' ), $action_name );
+					$items['sc-wpun-toggle'] = sc_wpun_channel_action_form( self::TOGGLE_ACTION, $id, __( 'Enable', 'wp-updates-notifier' ), $action_name );
 				}
 			}
 			// translators: %s: Label of the channel.
 			$delete_name    = sprintf( __( 'Delete %s', 'wp-updates-notifier' ), $label );
 			$items['trash'] = '<a class="submitdelete sc-wpun-delete" href="' . esc_url( $this->form->tab_url( array( 'action' => 'delete', 'id' => $id ) ) ) . '" aria-label="' . esc_attr( $delete_name ) . '">' . esc_html__( 'Delete', 'wp-updates-notifier' ) . '</a>'; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		}
+
+		/**
+		 * Filters the actions of a row of the Channels tab.
+		 *
+		 * Each value is markup, escaped by whoever adds it. An action that changes something must be a form
+		 * that posts with a security token, built with sc_wpun_channel_action_form(), never a plain link.
+		 * The array order is the display order. A key becomes the class of the item, after
+		 * sanitize_html_class(). A non-string value, or a key that is empty after that, is dropped.
+		 *
+		 * Example:
+		 *
+		 *     add_filter(
+		 *         'sc_wpun_channel_row_actions',
+		 *         function ( $actions, $instance, $channel, $row ) {
+		 *             if ( ! $row['code_defined'] ) {
+		 *                 $actions['myaddon-reset'] = sc_wpun_channel_action_form(
+		 *                     'myaddon_reset',
+		 *                     $instance->get_id(),
+		 *                     __( 'Reset log', 'myaddon' ),
+		 *                     sprintf( __( 'Reset the log of %s', 'myaddon' ), $instance->get_label() )
+		 *                 );
+		 *             }
+		 *             return $actions;
+		 *         },
+		 *         10,
+		 *         4
+		 *     );
+		 *
+		 * @since 3.0.0
+		 *
+		 * @param array<string, string>                     $actions  Markup of each action, keyed by a class name. Free's keys, in order:
+		 *                                                            edit, sc-wpun-test, sc-wpun-duplicate, sc-wpun-toggle, trash.
+		 * @param Channel_Instance                          $instance The instance of the row.
+		 * @param Channel                                   $channel  Its module.
+		 * @param array{code_defined: bool, external: bool} $row      Whether the instance is defined in code, and whether an external source sets `enabled`.
+		 */
+		$filtered = apply_filters( 'sc_wpun_channel_row_actions', $items, $instance, $channel, array( 'code_defined' => $code_defined, 'external' => $external_flag ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		if ( is_array( $filtered ) ) {
+			$items = array();
+			foreach ( $filtered as $key => $item ) {
+				$class = sanitize_html_class( (string) $key );
+				if ( is_string( $item ) && '' !== $class ) {
+					$items[ $class ] = $item;
+				}
+			}
 		}
 		if ( array() === $items ) {
 			return;
@@ -415,34 +465,9 @@ class Channels_Tab {
 		$last = array_key_last( $items );
 		$html = '';
 		foreach ( $items as $class => $item ) {
-			$html .= '<span class="' . esc_attr( $class ) . '">' . $item . ( $class === $last ? '' : ' | ' ) . '</span>';
+			$html .= '<span class="' . esc_attr( (string) $class ) . '">' . $item . ( $class === $last ? '' : ' | ' ) . '</span>';
 		}
-		echo '<div class="row-actions">' . $html . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each item is escaped where it is built.
-	}
-
-	/**
-	 * A button in a small form posting to admin-post.php, styled as a link.
-	 *
-	 * The nonce is tied to the action and the instance, and has no id attribute, so rows do not repeat one.
-	 *
-	 * @param string $action The admin-post action.
-	 * @param string $id     Instance id.
-	 * @param string $text   Button text.
-	 * @param string $name   Accessible name of the button, including the label of the instance.
-	 *
-	 * @return string The escaped markup.
-	 */
-	private function action_form( string $action, string $id, string $text, string $name ): string {
-		ob_start();
-		?>
-		<form class="sc-wpun-row-action" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
-			<input type="hidden" name="action" value="<?php echo esc_attr( $action ); ?>" />
-			<input type="hidden" name="id" value="<?php echo esc_attr( $id ); ?>" />
-			<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( $action . '_' . $id ) ); ?>" />
-			<button type="submit" class="button-link" aria-label="<?php echo esc_attr( $name ); ?>"><?php echo esc_html( $text ); ?></button>
-		</form>
-		<?php
-		return (string) ob_get_clean();
+		echo '<div class="row-actions">' . $html . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Free's items are escaped where they are built; filtered items are escaped by whoever adds them.
 	}
 
 	/**
@@ -575,12 +600,28 @@ class Channels_Tab {
 	 * @return string|null The instance id the request is about; null if the user may not do this or the nonce is not valid.
 	 */
 	private function authorise( string $action ): ?string {
+		return self::verify_posted( $action );
+	}
+
+	/**
+	 * Check the capability, the posted id and the security token of a row action.
+	 *
+	 * It does not look the instance up. Free's handlers say so with a notice when it is gone; add-ons use
+	 * sc_wpun_verify_channel_action(), which also checks that.
+	 *
+	 * @internal
+	 *
+	 * @param string $action The admin-post action, which is also the first part of the token action.
+	 *
+	 * @return string|null The posted id; null if the user may not do this, no id was posted or the token is not valid.
+	 */
+	public static function verify_posted( string $action ): ?string {
 		if ( ! current_user_can( Settings_Page::capability() ) || ! isset( $_POST['id'] ) || ! is_string( $_POST['id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only used to find the nonce action.
 			return null;
 		}
 
 		$id = Form_Parts::posted_key( 'id' );
-		if ( ! Settings_Page::posted_token_valid( $action . '_' . $id ) ) {
+		if ( '' === $id || ! Settings_Page::posted_token_valid( $action . '_' . $id ) ) {
 			return null;
 		}
 

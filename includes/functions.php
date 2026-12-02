@@ -422,6 +422,113 @@ if ( ! function_exists( 'sc_wpun_settings_url' ) ) {
 	}
 }
 
+if ( ! function_exists( 'sc_wpun_channel_action_form' ) ) { // coverage-ignore -- Runs when the file loads, before coverage starts.
+	/**
+	 * The markup of a row action that changes something: a small form with a security token.
+	 *
+	 * Use it for an item added with the `sc_wpun_channel_row_actions` filter. The form posts the action, the
+	 * instance id and a security token for `{$action}_{$instance_id}` to admin-post.php, so the add-on
+	 * handles it on `admin_post_{$action}` and checks it with sc_wpun_verify_channel_action(). Prefix the
+	 * action with the add-on's own prefix, not `sc_wpun_`. The accessible name should include the label of
+	 * the channel, because the visible text repeats on every row:
+	 *
+	 *     $actions['myaddon-reset'] = sc_wpun_channel_action_form(
+	 *         'myaddon_reset',
+	 *         $instance->get_id(),
+	 *         __( 'Reset log', 'myaddon' ),
+	 *         sprintf( __( 'Reset the log of %s', 'myaddon' ), $instance->get_label() )
+	 *     );
+	 *
+	 * @since 3.0.0
+	 *
+	 * @param string $action          The admin-post action.
+	 * @param string $instance_id     The instance id.
+	 * @param string $text            The text of the button.
+	 * @param string $accessible_name The accessible name of the button, including the label of the instance.
+	 *
+	 * @return string The markup, escaped.
+	 */
+	function sc_wpun_channel_action_form( string $action, string $instance_id, string $text, string $accessible_name ): string {
+		$own = array(
+			\WPUN\Admin\Channels_Tab::TEST_ACTION,
+			\WPUN\Admin\Channels_Tab::TOGGLE_ACTION,
+			\WPUN\Admin\Channels_Tab::DUPLICATE_ACTION,
+			\WPUN\Admin\Channels_Tab::DELETE_ACTION,
+		);
+		if ( 0 === strpos( $action, 'sc_wpun_' ) && ! in_array( $action, $own, true ) ) {
+			_doing_it_wrong( __FUNCTION__, esc_html__( 'Actions that start with sc_wpun_ belong to WP Updates Notifier. Use the prefix of your own add-on.', 'wp-updates-notifier' ), '3.0.0' );
+		}
+
+		ob_start();
+		?>
+		<form class="sc-wpun-row-action" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+			<input type="hidden" name="action" value="<?php echo esc_attr( $action ); ?>" />
+			<input type="hidden" name="id" value="<?php echo esc_attr( $instance_id ); ?>" />
+			<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( $action . '_' . $instance_id ) ); ?>" />
+			<button type="submit" class="button-link" aria-label="<?php echo esc_attr( $accessible_name ); ?>"><?php echo esc_html( $text ); ?></button>
+		</form>
+		<?php
+		return (string) ob_get_clean();
+	}
+}
+
+if ( ! function_exists( 'sc_wpun_verify_channel_action' ) ) { // coverage-ignore -- Runs when the file loads, before coverage starts.
+	/**
+	 * Check a posted row action in its `admin_post_{action}` handler.
+	 *
+	 * It returns the posted instance id when the user has the capability of sc_wpun_capability(), an id is
+	 * posted, the security token for `{$action}_{$id}` is valid and the id names a listed channel instance.
+	 * Otherwise it returns null, and the add-on decides what to do. Free answers with a 403:
+	 *
+	 *     add_action( 'admin_post_myaddon_reset', function () {
+	 *         $id = sc_wpun_verify_channel_action( 'myaddon_reset' );
+	 *         if ( null === $id ) {
+	 *             wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'myaddon' ), '', array( 'response' => 403 ) );
+	 *         }
+	 *         // Do the work for $id, then:
+	 *         sc_wpun_admin_notice( __( 'Log reset.', 'myaddon' ) );
+	 *         wp_safe_redirect( sc_wpun_settings_url( 'channels' ) );
+	 *         exit;
+	 *     } );
+	 *
+	 * @since 3.0.0
+	 *
+	 * @param string $action The admin-post action given to sc_wpun_channel_action_form().
+	 *
+	 * @return string|null The instance id; null if the request is not allowed or the instance does not exist.
+	 */
+	function sc_wpun_verify_channel_action( string $action ): ?string {
+		$id = \WPUN\Admin\Channels_Tab::verify_posted( $action );
+		if ( null === $id || ! isset( sc_wpun()->channel_form()->listed()[ $id ] ) ) {
+			return null;
+		}
+
+		return $id;
+	}
+}
+
+if ( ! function_exists( 'sc_wpun_admin_notice' ) ) { // coverage-ignore -- Runs when the file loads, before coverage starts.
+	/**
+	 * Queue a notice for the current user on the plugin's settings screen.
+	 *
+	 * The message is plain text and is escaped on output. One notice is kept per user. It is shown once, on
+	 * the next load of the settings screen on any tab. A second call before it is shown replaces the first.
+	 * It is not shown on another site of a network, and it is dropped after 5 minutes.
+	 *
+	 *     sc_wpun_admin_notice( __( 'Log reset.', 'myaddon' ) );
+	 *
+	 * @since 3.0.0
+	 *
+	 * @param string $message The text.
+	 * @param bool   $success Optional. True for a success notice, false for an error. Default true.
+	 *
+	 * @return void
+	 */
+	function sc_wpun_admin_notice( string $message, bool $success = true ): void {
+		sc_wpun()->notices()->add( $success, $message );
+	}
+}
+
 if ( ! function_exists( 'sc_wpun_mute_url' ) ) {
 	/**
 	 * The address of the Muted tab with its form filled in for a plugin or theme.

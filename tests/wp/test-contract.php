@@ -60,6 +60,9 @@ class Test_Contract extends WPUN_Test_Case {
 			'sc_wpun_instance_problems',
 			'sc_wpun_is_network',
 			'sc_wpun_settings_url',
+			'sc_wpun_channel_action_form',
+			'sc_wpun_verify_channel_action',
+			'sc_wpun_admin_notice',
 			'sc_wpun_mute_url',
 			'sc_wpun_version',
 			'sc_wpun_api_version',
@@ -68,11 +71,11 @@ class Test_Contract extends WPUN_Test_Case {
 		);
 
 		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/functions.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
-		preg_match_all( '/^if \( ! function_exists\( \'(sc_wpun\w*)\' \) \) \{$/m', $source, $matches );
+		preg_match_all( '/^if \( ! function_exists\( \'(sc_wpun\w*)\' \) \) \{(?: \/\/ coverage-ignore.*)?$/m', $source, $matches );
 		$declared = $matches[1];
 
 		$this->assertTrue( class_exists( 'SC_WP_Updates_Notifier', false ) );
-		$this->assertCount( 23, $declared );
+		$this->assertCount( 26, $declared );
 		foreach ( $declared as $name ) {
 			$this->assertTrue( function_exists( $name ), $name . '() is not defined.' );
 		}
