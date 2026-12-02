@@ -151,7 +151,7 @@ class Update_Checker {
 	 *
 	 * A dry run does everything but change anything: it sends nothing, saves no state (no pruning,
 	 * no reminder clock, no cleared skip, no `last_check_time`), fires neither `sc_wpun_after_dispatch`
-	 * nor `sc_wpun_after_update_check`, and leaves last_results() and last_notification() as they were.
+	 * nor `sc_wpun_after_update_check` nor `sc_wpun_update_check_failed`, and leaves last_results() and last_notification() as they were.
 	 * Collecting still refreshes WordPress's update data and runs the filters, and a reminder is
 	 * reported as due if a real run would send one now.
 	 *
@@ -192,20 +192,41 @@ class Update_Checker {
 		 */
 		do_action( 'sc_wpun_before_update_check' );
 
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+
 		// Refresh WordPress's update data first, whatever notify_core says. Under WP-Cron this also runs
 		// WordPress's automatic updates (wp_maybe_auto_update) before plugins and themes are read, so
 		// what WordPress installs by itself is not reported. Do not remove, reorder or make this
 		// conditional: it changes what users hear about (ADR 0020).
-		do_action( 'wp_version_check' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, run to refresh WordPress's update data.
+		try {
+			do_action( 'wp_version_check' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, run to refresh WordPress's update data.
 
-		$options = $this->settings->get(); // get settings.
-		$state   = $this->state->get();
+			$options = $this->settings->get(); // get settings.
+			$state   = $this->state->get();
 
-		// A collector per check, so what it reads once (the network's actives, the installed items) is read again for the next one.
-		$collector = new Update_Collector( $this->auto_updates, $this->network_context );
-		$collected = $collector->collect( $options );
-		$items     = $collected['items']; // What the check finds, in the order of the message.
-		$checked   = $collected['checked']; // Item type => keys still waiting, for the types this run looked at.
+			// A collector per check, so what it reads once (the network's actives, the installed items) is read again for the next one.
+			$collector = new Update_Collector( $this->auto_updates, $this->network_context );
+			$collected = $collector->collect( $options );
+		} finally {
+			$failed = $watcher->stop();
+		}
+		$items   = $collected['items']; // What the check finds, in the order of the message.
+		$checked = $collected['checked']; // Item type => keys still waiting, for the types this run looked at.
+
+		if ( array() !== $failed && ! $dry_run ) {
+			/**
+			 * Fires when the update check could not get fresh update data from WordPress.org.
+			 *
+			 * Runs after the lookup and before the notification is built. The check goes on with the update
+			 * data WordPress already had. A part WordPress did not ask about, because its data was recent, is never listed.
+			 *
+			 * @since 3.0.0
+			 *
+			 * @param array<string, string> $failed What failed, by part (`core`, `plugins`, `themes`): a short error code such as `http_request_failed`, `http_500` or `invalid_response`, never a URL or a message from the HTTP API.
+			 */
+			do_action( 'sc_wpun_update_check_failed', $failed );
+		}
 
 		/**
 		 * Filters the items found by the check, to add, remove or change items.

@@ -115,6 +115,21 @@ add_action(
 
 Fired in `includes/class-update-checker.php`.
 
+### `sc_wpun_update_check_failed`
+
+*Action*, since 3.0.0
+
+Fires when the update check could not get fresh update data from WordPress.org.
+
+Runs after the lookup and before the notification is built. The check goes on with the update
+data WordPress already had. A part WordPress did not ask about, because its data was recent, is never listed.
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$failed` | `array<string, string>` | What failed, by part (`core`, `plugins`, `themes`): a short error code such as `http_request_failed`, `http_500` or `invalid_response`, never a URL or a message from the HTTP API. |
+
+Fired in `includes/class-update-checker.php`.
+
 ## Items and routing
 
 ### `sc_wpun_channel_should_receive_item`
