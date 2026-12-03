@@ -507,7 +507,7 @@ class Test_Form_Panels extends WPUN_Test_Case {
 	 */
 	private function preview( array $settings = array() ): array {
 		$panels = ( new Email_Channel() )->get_form_panels_filtered( new Channel_Instance( 'email', 'email', 'Email', true, array_merge( array( 'to' => 'ops@example.org, dev@example.org' ), $settings ) ) );
-		$this->assertSame( array( 'preview' ), array_keys( $panels ) );
+		$this->assertSame( array( 'preview', 'deliverability' ), array_keys( $panels ) );
 		$this->assertTrue( $panels['preview']['collapsed'] );
 		$this->assertSame( 'Preview', $panels['preview']['label'] );
 		$this->assertSame( 'dashicons-visibility', $panels['preview']['icon'] );

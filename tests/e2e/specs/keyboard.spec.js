@@ -30,6 +30,12 @@ function listControls() {
 		if ( style.visibility === 'hidden' || el.getClientRects().length === 0 ) {
 			continue;
 		}
+		// A control inside a closed <details> (a collapsed panel) is not focusable, though Chromium still gives it a box.
+		// The <summary> itself is.
+		const closed = el.closest( 'details:not([open])' );
+		if ( closed && ! ( el.localName === 'summary' && el.parentElement === closed ) ) {
+			continue;
+		}
 		if ( el.type === 'radio' ) {
 			const key = ( el.form ? el.form.getAttribute( 'class' ) : '' ) + ':' + el.name;
 			if ( seen.has( key ) ) {

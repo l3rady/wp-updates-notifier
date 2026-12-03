@@ -114,7 +114,7 @@ To get current data before a manual check, open **Dashboard → Updates** in Wor
 
 - **The From address.** With **From address** empty, the email uses the WordPress default, which is `wordpress@` followed by your site's domain. If you set one, it must be at a domain your server is allowed to send mail for. Mail that claims to come from a domain the server has no permission for is often rejected or sent to spam.
 - **SPF, DKIM and DMARC.** These DNS records tell mail providers which servers may send for your domain. If your domain publishes a strict DMARC policy and the From address does not line up with the server that sends, providers can reject the message. Ask your host or mail provider for the right records.
-- **The server's mail.** Many hosts block or throttle the basic mail function WordPress uses. Install an SMTP plugin, or a plugin for a mail service, so WordPress sends through an authenticated mail server. Then send a test again.
+- **The server's mail.** Many hosts block or throttle the basic mail function WordPress uses. Install an SMTP plugin, such as [FluentSMTP](https://wordpress.org/plugins/fluent-smtp/), [WP Mail SMTP](https://wordpress.org/plugins/wp-mail-smtp/) or [Post SMTP](https://wordpress.org/plugins/post-smtp/), or a plugin for a mail service, so WordPress sends through an authenticated mail server. Then send a test again.
 - **Upgraded from 1.x?** Versions before 2.0.0 sent from the administration email address unless you set another. If your From address was that same address, the upgrade cleared it, so mail goes from the WordPress default. Set **From address** if your mail setup needs one.
 
 If WordPress itself fails to send, the reason appears in the notice after the test and under **Last delivery**.

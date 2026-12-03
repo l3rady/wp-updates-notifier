@@ -430,6 +430,7 @@ add_action(
 - **The order does not matter.** The replacement is active whether it runs before or after the built-in channel registers. The built-in `register()` call then returns false without a warning.
 - **Instances carry over.** They are keyed by type, so the existing `email` instances are delivered by the replacement with their settings untouched.
 - **The first replacement wins.** A second `replace()` of the same type warns and returns false.
+- **The deliverability panel.** The built-in email channel shows a collapsed panel, "Make sure update emails arrive". A replacement can show the same panel: add `sc_wpun_email_deliverability_panel()` to the panels from `get_form_panels()`.
 - **A refused replacement keeps the original.** If the replacement's API constraint is not met, it is refused like any channel (see above) and the built-in channel stays active. The refusal does not claim the type, so a later valid `replace()` can still succeed.
 - **`unregister()` removes both.** It drops the type entirely, the replacement and the original.
 - **`get_replaced( $type )`** returns the original channel, or null if the type is not replaced or the original has not registered. Use it to delegate to the original or for diagnostics.

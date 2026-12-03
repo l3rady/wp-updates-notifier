@@ -166,13 +166,14 @@ class Email_Channel extends Channel {
 	 */
 	public function get_form_panels( Channel_Instance $instance ): array {
 		return array(
-			'preview' => array(
+			'preview'        => array(
 				'label'       => __( 'Preview', 'wp-updates-notifier' ),
 				'icon'        => 'dashicons-visibility',
 				'description' => __( 'What a notification from this channel looks like with these settings, for a sample plugin update. Nothing is sent.', 'wp-updates-notifier' ),
 				'content'     => $this->preview( $instance ),
 				'collapsed'   => true,
 			),
+			'deliverability' => sc_wpun_email_deliverability_panel(),
 		);
 	}
 

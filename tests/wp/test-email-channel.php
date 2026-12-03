@@ -841,4 +841,63 @@ class Test_Email_Channel extends WPUN_Test_Case {
 
 		$this->assertStringContainsString( 'Mute in WordPress: ' . network_admin_url(), $this->sent_mail()->body );
 	}
+
+	// The deliverability panel (#623).
+
+	/**
+	 * The panel function returns a collapsed panel with the links.
+	 */
+	public function test_the_deliverability_panel() {
+		$panel = sc_wpun_email_deliverability_panel();
+
+		$this->assertSame( 'Make sure update emails arrive', $panel['label'] );
+		$this->assertTrue( $panel['collapsed'] );
+		$this->assertSame( 'dashicons-yes-alt', $panel['icon'] );
+		foreach ( array( 'https://wordpress.org/plugins/fluent-smtp/', 'https://wordpress.org/plugins/wp-mail-smtp/', 'https://wordpress.org/plugins/post-smtp/', 'https://wpun.cariss.dev/users/troubleshooting/#why-does-the-email-not-arrive' ) as $url ) {
+			$this->assertStringContainsString( 'href="' . $url . '"', $panel['content'] );
+		}
+		$this->assertStringContainsString( 'Send test', $panel['content'] );
+	}
+
+	/**
+	 * Every link opens in a new tab safely and says so.
+	 */
+	public function test_the_deliverability_links_open_in_a_new_tab() {
+		$content = sc_wpun_email_deliverability_panel()['content'];
+
+		$this->assertSame( 4, preg_match_all( '/<a href="[^"]+" target="_blank" rel="noopener noreferrer">/', $content ) );
+		$this->assertSame( 4, substr_count( $content, '<span class="screen-reader-text"> (opens in a new tab)</span></a>' ) );
+	}
+
+	/**
+	 * Translated text is escaped.
+	 */
+	public function test_the_deliverability_panel_escapes_translations() {
+		add_filter(
+			'gettext',
+			static function ( $text, $original, $domain ) {
+				return 'wp-updates-notifier' === $domain ? $text . '<script>alert("x")</script>' : $text;
+			},
+			10,
+			3
+		);
+
+		$content = sc_wpun_email_deliverability_panel()['content'];
+
+		$this->assertStringNotContainsString( '<script>', $content );
+		$this->assertStringContainsString( '&lt;script&gt;', $content );
+	}
+
+	/**
+	 * The email channel shows the panel after the preview.
+	 */
+	public function test_the_email_channel_has_the_deliverability_panel_after_the_preview() {
+		$panels = $this->channel->get_form_panels_filtered( $this->instance() );
+
+		$this->assertSame( array( 'preview', 'deliverability' ), array_keys( $panels ) );
+		$expected = sc_wpun_email_deliverability_panel();
+		foreach ( array( 'label', 'icon', 'content', 'collapsed' ) as $key ) {
+			$this->assertSame( $expected[ $key ], $panels['deliverability'][ $key ] );
+		}
+	}
 }
