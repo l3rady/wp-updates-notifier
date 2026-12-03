@@ -8,6 +8,7 @@
   },
   "overrides": {
     "qs": "^6.16.1",
-    "isomorphic-git": "~1.38.6"
+    "isomorphic-git": "~1.38.6",
+    "ws": "^8.23.0"
   }
 }
