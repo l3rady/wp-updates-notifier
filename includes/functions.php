@@ -331,25 +331,7 @@ if ( ! function_exists( 'sc_wpun_email_deliverability_panel' ) ) { // coverage-i
 	 * @return array{label: string, icon: string, content: string, collapsed: bool} A panel in the shape of `Channel::get_form_panels()`. The content is escaped markup.
 	 */
 	function sc_wpun_email_deliverability_panel(): array {
-		$new_tab = esc_html__( '(opens in a new tab)', 'wp-updates-notifier' );
-		$link    = static fn( string $url, string $text ): string => '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $text ) . '<span class="screen-reader-text"> ' . $new_tab . '</span></a>';
-
-		$intro = sprintf(
-			/* translators: 1: FluentSMTP (link), 2: WP Mail SMTP (link), 3: Post SMTP (link). "Send test" is the button on the Channels tab. */
-			esc_html__( 'Emails are sent with the mail of WordPress. On many hosts that mail lands in spam, or nowhere. A free SMTP plugin from WordPress.org, such as %1$s, %2$s or %3$s, sends it through a mail service instead. Use "Send test" to check.', 'wp-updates-notifier' ),
-			$link( 'https://wordpress.org/plugins/fluent-smtp/', 'FluentSMTP' ),
-			$link( 'https://wordpress.org/plugins/wp-mail-smtp/', 'WP Mail SMTP' ),
-			$link( 'https://wordpress.org/plugins/post-smtp/', 'Post SMTP' )
-		);
-
-		return array(
-			'label'     => __( 'Make sure update emails arrive', 'wp-updates-notifier' ),
-			'icon'      => 'dashicons-yes-alt',
-			'content'   => '<p>' . $intro . '</p><p>'
-				. $link( \WPUN\Plugin::SITE_URL . 'users/troubleshooting/#why-does-the-email-not-arrive', __( 'Read how', 'wp-updates-notifier' ) )
-				. '</p>',
-			'collapsed' => true,
-		);
+		return \WPUN\Email_Deliverability::panel();
 	}
 }
 
