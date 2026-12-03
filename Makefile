@@ -222,7 +222,7 @@ rector: deps ## Show the PHP 7.4 syntax upgrades Rector would make (changes noth
 rector-fix: deps ## Apply Rector's upgrades, then run make fix and make lint
 	$(COMPOSE) run --build --rm php vendor/bin/rector process --no-progress-bar $(ARGS)
 
-test-release: ## Rehearse the scripts the release workflow runs (copyright year, signed commit request)
+test-release: ## Rehearse the scripts the release workflow runs (copyright year, signed commit request, next pre-release)
 	$(COMPOSE) run --build --rm php sh tests/bin/test-release-scripts.sh
 
 test-isolation: ## Test the rules that keep test runs of several checkouts apart (table prefixes, the pattern that drops a run's tables)

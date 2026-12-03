@@ -86,6 +86,7 @@ nav:
       - 0030 Replace a channel type explicitly: decisions/0030-replace-a-channel-type-explicitly.md
       - 0031 Add-on settings share the configuration path: decisions/0031-add-on-settings-share-the-configuration-path.md
       - 0032 Isolate test runs by run token: decisions/0032-isolate-test-runs-by-run-token.md
+      - 0033 Rolling next pre-release: decisions/0033-rolling-next-prerelease.md
   - Roadmap: roadmap.md
   - Security:
       - Threat model: security/threat-model.md

@@ -129,6 +129,12 @@ git -c gpg.ssh.allowedSignersFile=.github/release-signers tag -v v<version>
 with the signing keys listed for the maintainer at
 `https://api.github.com/users/l3rady/ssh_signing_keys`.
 
+The rolling `next` pre-release (`wp-updates-notifier-next.zip`) is built
+unattended from `main` and carries the same `.sha256`, CycloneDX SBOM and
+Sigstore attestations (verify it with the same `gh attestation verify` command
+above). Unlike `vX.Y.Z` release tags, the moving `next` tag is not signed:
+`RELEASE_SIGNING_KEY` is reserved for maintainer-approved final releases.
+
 ## OpenSSF Scorecard
 
 [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/l3rady/wp-updates-notifier)

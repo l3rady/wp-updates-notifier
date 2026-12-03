@@ -1,9 +1,10 @@
 name: wordpress-org
 
 # Deploys a release to WordPress.org (#57): the zip to SVN trunk and tags/<version>, and build/wporg-assets (#110) to
-# assets/. Only a release reaches WordPress.org. Nothing merged to main is deployed: this runs when a GitHub release is
-# published, and only the release job of release-please.yml publishes one (with the release app's token, so the event
-# starts this workflow). The ref is then the release's v* tag, the only ref the wordpress-org environment accepts.
+# assets/. Only a final release reaches WordPress.org. Nothing merged to main and no pre-release is deployed: this runs
+# when a non-prerelease GitHub release on a v* tag is published, and only the release job of release-please.yml
+# publishes one (with the release app's token, so the event starts this workflow). The ref is then the release's v* tag,
+# the only ref the wordpress-org environment accepts.
 #
 # It deploys the zip the release job built and attested, downloaded from the release, never a rebuild. Re-running it
 # after a deploy changes nothing: the action stops when SVN already has tags/<version>. The rehearsal (a dry run) is
@@ -16,7 +17,7 @@ permissions: {}
 
 jobs:
   wordpress-org:
-    if: ${{ startsWith(github.event.release.tag_name, 'v') }}
+    if: ${{ startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Holds the SVN credentials (#58), accepts only v* tags and waits for the maintainer's approval.

@@ -119,4 +119,113 @@ cp "$here/bin/sign-release-tag.sh" "$tags/repo/bin/"
 )
 echo "ok: release tag"
 
+# Next pre-release version: explicit target, fallback next-patch, git commit timestamp, --stamp, PHP version_compare()
+# ordering and rejection of invalid inputs.
+next_dir="$work/next"
+mkdir -p "$next_dir/bin"
+cp "$here/bin/next-version.sh" "$next_dir/bin/"
+cp "$here/wp-updates-notifier.php" "$next_dir/"
+current="$(sed -n 's/^ \* Version: //p' "$next_dir/wp-updates-notifier.php" | head -n 1)"
+got="$(SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh" 3.0.0)"
+[ "$got" = "3.0.0-dev.20261203211045" ] || fail "explicit target version gave '$got'"
+got_later="$(SOURCE_DATE_EPOCH=1796332246 sh "$next_dir/bin/next-version.sh" 3.0.0)"
+[ "$got_later" = "3.0.0-dev.20261203211046" ] || fail "later timestamp gave '$got_later'"
+
+major="${current%%.*}"; rest="${current#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
+want_fallback="$major.$minor.$((patch + 1))-dev.20261203211045"
+got_fallback="$(SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh")"
+[ "$got_fallback" = "$want_fallback" ] || fail "fallback next-patch version gave '$got_fallback', expected '$want_fallback'"
+
+php -r '
+	$checks = array(
+		array( $argv[1], $argv[2], "<" ),
+		array( $argv[2], $argv[3], "<" ),
+		array( $argv[3], "3.0.0", "<" ),
+		array( $argv[1], $argv[4], "<" ),
+		array( $argv[4], $argv[5], "<" ),
+	);
+	foreach ( $checks as $c ) {
+		if ( ! version_compare( $c[0], $c[1], $c[2] ) ) {
+			fwrite( STDERR, "version_compare failed: {$c[0]} {$c[2]} {$c[1]}\n" );
+			exit( 1 );
+		}
+	}
+' "$current" "$got" "$got_later" "$got_fallback" "$major.$minor.$((patch + 1))" || fail "next version ordering failed"
+
+for bad in not-a-version v3.0.0 3.0.0-rc.1; do
+	if SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh" "$bad" > /dev/null 2>&1; then
+		fail "invalid target version '$bad' was accepted"
+	fi
+done
+if SOURCE_DATE_EPOCH=notanumber sh "$next_dir/bin/next-version.sh" 3.0.0 > /dev/null 2>&1; then
+	fail "non-numeric SOURCE_DATE_EPOCH was accepted"
+fi
+
+# Commit timestamp fallback when SOURCE_DATE_EPOCH is unset, and --stamp updating both header and constant.
+(
+	cd "$next_dir"
+	git init -q -b main .
+	git config user.name Test
+	git config user.email test@example.com
+	git config commit.gpgsign false
+	git add wp-updates-notifier.php bin/next-version.sh
+	GIT_AUTHOR_DATE='1796332245 +0000' GIT_COMMITTER_DATE='1796332245 +0000' git commit -qm init
+	stamped="$(env -u SOURCE_DATE_EPOCH sh bin/next-version.sh --stamp 3.0.0)"
+	[ "$stamped" = "3.0.0-dev.20261203211045" ] || fail "git-time --stamp gave '$stamped'"
+	grep -qx ' \* Version: 3\.0\.0-dev\.20261203211045' wp-updates-notifier.php || fail "Version header was not stamped"
+	grep -qx "defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '3.0.0-dev.20261203211045' );" wp-updates-notifier.php || fail "SC_WPUN_VERSION was not stamped"
+	sed -n '/x-release-please-start-version/,/x-release-please-end/p' wp-updates-notifier.php | grep -qx ' \* Version: 3\.0\.0-dev\.20261203211045' || fail "release-please markers were broken by --stamp"
+)
+echo "ok: next pre-release version"
+
+# Runtime-change detection: stdin list and git commit ranges.
+rt_dir="$work/runtime"
+mkdir -p "$rt_dir/bin"
+cp "$here/bin/runtime-changes.sh" "$rt_dir/bin/"
+
+for path in wp-updates-notifier.php uninstall.php LICENSE includes/class-plugin.php modules/email/email.php assets/css/admin.css languages/wp-updates-notifier-fr_FR.l10n.php; do
+	matched="$(printf '%s\n' "$path" | sh "$rt_dir/bin/runtime-changes.sh" -)" || fail "runtime path '$path' did not match"
+	[ "$matched" = "$path" ] || fail "runtime path '$path' printed '$matched'"
+done
+for path in docs/users/settings.md tests/wp/test-plugin.php .github/workflows/ci.yml Makefile bin/build-dist.sh CHANGELOG.md .wordpress-org/readme/template.txt examples/demo/demo.php; do
+	if printf '%s\n' "$path" | sh "$rt_dir/bin/runtime-changes.sh" - > /dev/null; then
+		fail "non-runtime path '$path' matched"
+	fi
+done
+if printf '' | sh "$rt_dir/bin/runtime-changes.sh" - > /dev/null; then
+	fail "empty path list matched"
+fi
+mixed="$(printf 'docs/index.md\nincludes/class-plugin.php\nMakefile\n' | sh "$rt_dir/bin/runtime-changes.sh" -)" || fail "mixed list did not match"
+[ "$mixed" = "includes/class-plugin.php" ] || fail "mixed list printed '$mixed'"
+
+(
+	cd "$rt_dir"
+	git init -q -b main .
+	git config user.name Test
+	git config user.email test@example.com
+	git config commit.gpgsign false
+	mkdir -p includes docs
+	echo "base" > README.md
+	git add README.md && git commit -qm base && c1="$(git rev-parse HEAD)"
+	echo "doc" > docs/guide.md
+	git add docs/guide.md && git commit -qm doc && c2="$(git rev-parse HEAD)"
+	echo "<?php" > includes/sample.php
+	git add includes/sample.php && git commit -qm code && c3="$(git rev-parse HEAD)"
+	echo "doc2" >> docs/guide.md
+	git add docs/guide.md && git commit -qm doc2 && c4="$(git rev-parse HEAD)"
+
+	if sh bin/runtime-changes.sh "$c1" "$c2" > /dev/null; then fail "docs-only commit matched"; fi
+	out="$(sh bin/runtime-changes.sh "$c2" "$c3")" || fail "runtime commit did not match"
+	[ "$out" = "includes/sample.php" ] || fail "runtime commit printed '$out'"
+	out_range="$(sh bin/runtime-changes.sh "$c1" "$c4")" || fail "multi-commit range with runtime change did not match"
+	[ "$out_range" = "includes/sample.php" ] || fail "multi-commit range printed '$out_range'"
+	sh bin/runtime-changes.sh 0000000000000000000000000000000000000000 "$c4" > /dev/null || fail "zero base SHA did not match"
+	set +e
+	sh bin/runtime-changes.sh > /dev/null 2>&1
+	status=$?
+	set -e
+	[ "$status" -eq 2 ] || fail "missing arguments exited $status, expected 2"
+)
+echo "ok: runtime changes"
+
 echo "OK"

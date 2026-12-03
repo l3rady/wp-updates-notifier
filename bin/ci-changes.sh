@@ -178,10 +178,12 @@ docker/infection-bootstrap.php -
 # Claude Code skills (the refactor audit): instructions only, no job reads them.
 .claude/*                 -
 
-# What the release workflow runs on the Release PR, rehearsed by make test-release.
+# What the release workflow runs on the Release PR and on main (`next`), rehearsed by make test-release.
 bin/sign-release-tag.sh   release-scripts
 bin/commit-payload.php    release-scripts smoke
 bin/update-copyright-year.sh release-scripts
+bin/next-version.sh       release-scripts
+bin/runtime-changes.sh    release-scripts
 tests/bin/test-release-scripts.sh release-scripts
 # The commit-msg hook and its test, which runs it against commitlint (make test-commit-msg).
 .githooks/*               release-scripts

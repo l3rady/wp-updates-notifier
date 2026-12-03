@@ -20,7 +20,7 @@ make test-release                # rehearse the scripts the release workflow run
 - `make dist-check` fails if the contents are not on the allowlist, a required file is missing or the version is wrong. It also fails if the zip holds any of the WordPress.org asset files (see below). The plugin has no runtime dependencies, and it fails if one appears in `composer.json`'s `require` or the zip.
 - `make test-dist` installs the zip into a fresh WordPress, then activates, deactivates and uninstalls it.
 - `make plugin-check` runs WordPress.org's Plugin Check on the zip (it fails on errors).
-- `make test-release` rehearses the scripts the release workflow runs: the copyright year and the signed commit request.
+- `make test-release` rehearses the scripts the release workflow runs: the copyright year, the signed commit request, tag signing, and the `next` pre-release helpers (`bin/next-version.sh`, `bin/runtime-changes.sh`).
 
 ### Reproducible zip and SBOM
 
