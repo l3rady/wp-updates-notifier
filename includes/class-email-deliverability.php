@@ -26,20 +26,19 @@ final class Email_Deliverability {
 	 * @return array{label: string, icon: string, content: string, collapsed: bool} The content is escaped markup.
 	 */
 	public static function panel(): array {
-		$intro = (string) sprintf(
+		$intro = sprintf(
 			/* translators: 1: FluentSMTP (link), 2: WP Mail SMTP (link), 3: Post SMTP (link). "Send test" is the button on the Channels tab. */
 			esc_html__( 'Emails are sent with the mail of WordPress. On many hosts that mail lands in spam, or nowhere. A free SMTP plugin from WordPress.org, such as %1$s, %2$s or %3$s, sends it through a mail service instead. Use "Send test" to check.', 'wp-updates-notifier' ),
 			self::link( 'https://wordpress.org/plugins/fluent-smtp/', 'FluentSMTP' ),
 			self::link( 'https://wordpress.org/plugins/wp-mail-smtp/', 'WP Mail SMTP' ),
 			self::link( 'https://wordpress.org/plugins/post-smtp/', 'Post SMTP' )
 		);
+		$read_how = self::link( Plugin::SITE_URL . 'users/troubleshooting/#why-does-the-email-not-arrive', __( 'Read how', 'wp-updates-notifier' ) );
 
 		return array(
 			'label'     => __( 'Make sure update emails arrive', 'wp-updates-notifier' ),
 			'icon'      => 'dashicons-yes-alt',
-			'content'   => '<p>' . $intro . '</p><p>'
-				. self::link( Plugin::SITE_URL . 'users/troubleshooting/#why-does-the-email-not-arrive', __( 'Read how', 'wp-updates-notifier' ) )
-				. '</p>',
+			'content'   => '<p>' . implode( '</p><p>', array( $intro, $read_how ) ) . '</p>',
 			'collapsed' => true,
 		);
 	}
