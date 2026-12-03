@@ -3697,6 +3697,7 @@
 <li><strong>The order does not matter.</strong> The replacement is active whether it runs before or after the built-in channel registers. The built-in <code>register()</code> call then returns false without a warning.</li>
 <li><strong>Instances carry over.</strong> They are keyed by type, so the existing <code>email</code> instances are delivered by the replacement with their settings untouched.</li>
 <li><strong>The first replacement wins.</strong> A second <code>replace()</code> of the same type warns and returns false.</li>
+<li><strong>The deliverability panel.</strong> The built-in email channel shows a collapsed panel, "Make sure update emails arrive". A replacement can show the same panel: add <code>sc_wpun_email_deliverability_panel()</code> to the panels from <code>get_form_panels()</code>.</li>
 <li><strong>A refused replacement keeps the original.</strong> If the replacement's API constraint is not met, it is refused like any channel (see above) and the built-in channel stays active. The refusal does not claim the type, so a later valid <code>replace()</code> can still succeed.</li>
 <li><strong><code>unregister()</code> removes both.</strong> It drops the type entirely, the replacement and the original.</li>
 <li><strong><code>get_replaced( $type )</code></strong> returns the original channel, or null if the type is not replaced or the original has not registered. Use it to delegate to the original or for diagnostics.</li>
