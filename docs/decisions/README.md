@@ -54,3 +54,4 @@ The date is when the decision was made, not when the record was written.
 | [0030](0030-replace-a-channel-type-explicitly.md) | Replace a channel type explicitly | Accepted | 2026-11-07 |
 | [0031](0031-add-on-settings-share-the-configuration-path.md) | Add-on settings share the configuration path | Accepted | 2026-11-09 |
 | [0032](0032-isolate-test-runs-by-run-token.md) | Isolate test runs by run token | Accepted | 2026-11-26 |
+| [0033](0033-rolling-next-prerelease.md) | Publish a rolling next pre-release from main | Accepted | 2026-12-03 |

@@ -1,6 +1,8 @@
 # Releases
 
-Merging to `main` changes no version. [release-please](https://github.com/googleapis/release-please) keeps one **Release PR** open that collects the next version and the `CHANGELOG.md` entry from the commit messages: `fix` is a patch, `feat` a minor, and `!` with a `BREAKING CHANGE:` footer a major (`docs`, `chore`, `build`, `ci`, `test` and `style` do not release by themselves). To force a version, add a `Release-As: X.Y.Z` footer to a commit. The workflow also sets the copyright year on the Release PR's branch.
+Merging to `main` changes no committed version. [release-please](https://github.com/googleapis/release-please) keeps one **Release PR** open that collects the next version and the `CHANGELOG.md` entry from the commit messages: `fix` is a patch, `feat` a minor, and `!` with a `BREAKING CHANGE:` footer a major (`docs`, `chore`, `build`, `ci`, `test` and `style` do not release by themselves). To force a version, add a `Release-As: X.Y.Z` footer to a commit. The workflow also sets the copyright year on the Release PR's branch.
+
+To let people install a build that follows `main` without cutting a new release on every merge, pushes to `main` that change plugin runtime files update a single rolling GitHub pre-release on the `next` tag (see [Rolling pre-release (`next`)](#rolling-pre-release-next) below). Only final releases reach WordPress.org.
 
 The commit rules are in [CONTRIBUTING.md](https://github.com/l3rady/wp-updates-notifier/blob/main/CONTRIBUTING.md).
 
@@ -21,9 +23,21 @@ Merging the Release PR creates a draft GitHub release. The `release` job then wa
 
 Publishing starts the `wordpress-org` workflow, which waits for approval in the `wordpress-org` environment (it holds `SVN_USERNAME` and `SVN_PASSWORD` and accepts only `v*` tags). It downloads the published zip, checks its `.sha256` and attestation, and deploys exactly those files to SVN `trunk` and `tags/X.Y.Z`, with `build/wporg-assets/` as `assets/`.
 
-Only a release reaches WordPress.org: nothing merged to `main` is deployed, so a `Tested up to` bump or a new screenshot ships with the next release (a patch release, if it can't wait).
+Only a release reaches WordPress.org: nothing merged to `main` and no pre-release is deployed, so a `Tested up to` bump or a new screenshot ships with the next release (a patch release, if it can't wait).
 
 Don't merge anything to `main` between merging the Release PR and the release being published: until then there is no tag, so release-please can't see the release and would open a Release PR that repeats it. If that happens, run the workflow by hand (Actions, release-please, Run workflow) after publishing to rebuild the Release PR.
+
+## Rolling pre-release (`next`)
+
+Whenever a push to `main` changes plugin runtime files (`wp-updates-notifier.php`, `uninstall.php`, `LICENSE`, `includes/`, `modules/`, `assets/`, or `languages/`) and is not itself a Release PR merge, the `next` job in `.github/workflows/release-please.yml` updates a single GitHub pre-release in place on tag `next`.
+
+- **Version:** `bin/next-version.sh --stamp` sets the plugin header and `SC_WPUN_VERSION` on the runner (never committed to `main`) to `<next-version>-dev.<YYYYMMDDHHMMSS>`, using the open Release PR's target version (or the next patch version when no Release PR is open) and the commit timestamp in UTC (`SOURCE_DATE_EPOCH`). PHP's `version_compare()` sorts this above the last stable release and below the upcoming final release.
+- **Assets:** `wp-updates-notifier-next.zip` (checked with `make check-headers`, `make dist-check` and `make secrets-zip-scan`), its `.sha256`, its CycloneDX SBOM (`wp-updates-notifier-next.cdx.json`) and its Sigstore attestation bundle (`wp-updates-notifier-next.zip.intoto.jsonl`). Fixed asset names give users one stable download path (`releases/download/next/wp-updates-notifier-next.zip` on GitHub) and overwrite the previous build in place.
+- **Tag and security boundary:** The `next` tag is outside `refs/tags/v*` so the `release tags` ruleset keeps `v*` release tags immutable and release-please ignores `next`. The job runs unattended with `GITHUB_TOKEN`, never touches `RELEASE_SIGNING_KEY` or the release app token, and never marks `next` as `Latest`. Events from `GITHUB_TOKEN` start no other workflows, and `wordpress-org.yml` and `docs.yml` also ignore pre-releases.
+- **Lifecycle:** The `next` pre-release stays around after a final release ships and is updated in place on the next runtime change to `main`.
+- **Manual refresh:** Run the `release-please` workflow by hand on `main` with **next** ticked to rebuild and update the `next` pre-release immediately without waiting for a runtime commit.
+
+See [0033. Publish a rolling next pre-release from main](../decisions/0033-rolling-next-prerelease.md).
 
 ## Rehearsing a release
 
