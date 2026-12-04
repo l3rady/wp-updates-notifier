@@ -1324,6 +1324,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rolling-pre-release-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rolling pre-release (next)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rehearsing-a-release" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1383,6 +1394,8 @@
       
         
           
+        
+      
         
       
         
@@ -2399,6 +2412,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/0033-rolling-next-prerelease/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0033 Rolling next pre-release
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2633,6 +2674,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rolling-pre-release-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rolling pre-release (next)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rehearsing-a-release" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2683,7 +2735,8 @@
 
 
 <h1 id="releases">Releases<a class="headerlink" href="#releases" title="Permanent link">&para;</a></h1>
-<p>Merging to <code>main</code> changes no version. <a href="https://github.com/googleapis/release-please">release-please</a> keeps one <strong>Release PR</strong> open that collects the next version and the <code>CHANGELOG.md</code> entry from the commit messages: <code>fix</code> is a patch, <code>feat</code> a minor, and <code>!</code> with a <code>BREAKING CHANGE:</code> footer a major (<code>docs</code>, <code>chore</code>, <code>build</code>, <code>ci</code>, <code>test</code> and <code>style</code> do not release by themselves). To force a version, add a <code>Release-As: X.Y.Z</code> footer to a commit. The workflow also sets the copyright year on the Release PR's branch.</p>
+<p>Merging to <code>main</code> changes no committed version. <a href="https://github.com/googleapis/release-please">release-please</a> keeps one <strong>Release PR</strong> open that collects the next version and the <code>CHANGELOG.md</code> entry from the commit messages: <code>fix</code> is a patch, <code>feat</code> a minor, and <code>!</code> with a <code>BREAKING CHANGE:</code> footer a major (<code>docs</code>, <code>chore</code>, <code>build</code>, <code>ci</code>, <code>test</code> and <code>style</code> do not release by themselves). To force a version, add a <code>Release-As: X.Y.Z</code> footer to a commit. The workflow also sets the copyright year on the Release PR's branch.</p>
+<p>To let people install a build that follows <code>main</code> without cutting a new release on every merge, pushes to <code>main</code> that change plugin runtime files update a single rolling GitHub pre-release on the <code>next</code> tag (see <a href="#rolling-pre-release-next">Rolling pre-release (<code>next</code>)</a> below). Only final releases reach WordPress.org.</p>
 <p>The commit rules are in <a href="https://github.com/l3rady/wp-updates-notifier/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 <h2 id="before-merging-the-release-pr">Before merging the Release PR<a class="headerlink" href="#before-merging-the-release-pr" title="Permanent link">&para;</a></h2>
 <p>Rehearse the release, then run the rest on your machine. CI runs none of those <code>make</code> targets, for the reason given.</p>
@@ -2698,8 +2751,18 @@
 <h2 id="what-the-release-does">What the release does<a class="headerlink" href="#what-the-release-does" title="Permanent link">&para;</a></h2>
 <p>Merging the Release PR creates a draft GitHub release. The <code>release</code> job then waits for the maintainer's approval in the <code>release</code> environment. It builds the zip, its <code>.sha256</code> and an SBOM, attests the zip, creates the signed <code>vX.Y.Z</code> tag, uploads the assets and publishes the release. See <a href="../packaging/">Packaging</a> for how the zip, the readme, the blueprint and the WordPress.org assets are made and checked.</p>
 <p>Publishing starts the <code>wordpress-org</code> workflow, which waits for approval in the <code>wordpress-org</code> environment (it holds <code>SVN_USERNAME</code> and <code>SVN_PASSWORD</code> and accepts only <code>v*</code> tags). It downloads the published zip, checks its <code>.sha256</code> and attestation, and deploys exactly those files to SVN <code>trunk</code> and <code>tags/X.Y.Z</code>, with <code>build/wporg-assets/</code> as <code>assets/</code>.</p>
-<p>Only a release reaches WordPress.org: nothing merged to <code>main</code> is deployed, so a <code>Tested up to</code> bump or a new screenshot ships with the next release (a patch release, if it can't wait).</p>
+<p>Only a release reaches WordPress.org: nothing merged to <code>main</code> and no pre-release is deployed, so a <code>Tested up to</code> bump or a new screenshot ships with the next release (a patch release, if it can't wait).</p>
 <p>Don't merge anything to <code>main</code> between merging the Release PR and the release being published: until then there is no tag, so release-please can't see the release and would open a Release PR that repeats it. If that happens, run the workflow by hand (Actions, release-please, Run workflow) after publishing to rebuild the Release PR.</p>
+<h2 id="rolling-pre-release-next">Rolling pre-release (<code>next</code>)<a class="headerlink" href="#rolling-pre-release-next" title="Permanent link">&para;</a></h2>
+<p>Whenever a push to <code>main</code> changes plugin runtime files (<code>wp-updates-notifier.php</code>, <code>uninstall.php</code>, <code>LICENSE</code>, <code>includes/</code>, <code>modules/</code>, <code>assets/</code>, or <code>languages/</code>) and is not itself a Release PR merge, the <code>next</code> job in <code>.github/workflows/release-please.yml</code> updates a single GitHub pre-release in place on tag <code>next</code>.</p>
+<ul>
+<li><strong>Version:</strong> <code>bin/next-version.sh --stamp</code> sets the plugin header and <code>SC_WPUN_VERSION</code> on the runner (never committed to <code>main</code>) to <code>&lt;next-version&gt;-dev.&lt;YYYYMMDDHHMMSS&gt;</code>, using the open Release PR's target version (or the next patch version when no Release PR is open) and the commit timestamp in UTC (<code>SOURCE_DATE_EPOCH</code>). PHP's <code>version_compare()</code> sorts this above the last stable release and below the upcoming final release.</li>
+<li><strong>Assets:</strong> <code>wp-updates-notifier-next.zip</code> (checked with <code>make check-headers</code>, <code>make dist-check</code> and <code>make secrets-zip-scan</code>), its <code>.sha256</code>, its CycloneDX SBOM (<code>wp-updates-notifier-next.cdx.json</code>) and its Sigstore attestation bundle (<code>wp-updates-notifier-next.zip.intoto.jsonl</code>). Fixed asset names give users one stable download path (<code>releases/download/next/wp-updates-notifier-next.zip</code> on GitHub) and overwrite the previous build in place.</li>
+<li><strong>Tag and security boundary:</strong> The <code>next</code> tag is outside <code>refs/tags/v*</code> so the <code>release tags</code> ruleset keeps <code>v*</code> release tags immutable and release-please ignores <code>next</code>. The job runs unattended with <code>GITHUB_TOKEN</code>, never touches <code>RELEASE_SIGNING_KEY</code> or the release app token, and never marks <code>next</code> as <code>Latest</code>. Events from <code>GITHUB_TOKEN</code> start no other workflows, and <code>wordpress-org.yml</code> and <code>docs.yml</code> also ignore pre-releases.</li>
+<li><strong>Lifecycle:</strong> The <code>next</code> pre-release stays around after a final release ships and is updated in place on the next runtime change to <code>main</code>.</li>
+<li><strong>Manual refresh:</strong> Run the <code>release-please</code> workflow by hand on <code>main</code> with <strong>next</strong> ticked to rebuild and update the <code>next</code> pre-release immediately without waiting for a runtime commit.</li>
+</ul>
+<p>See <a href="../../decisions/0033-rolling-next-prerelease/">0033. Publish a rolling next pre-release from main</a>.</p>
 <h2 id="rehearsing-a-release">Rehearsing a release<a class="headerlink" href="#rehearsing-a-release" title="Permanent link">&para;</a></h2>
 <p>Run the release-please workflow by hand with <strong>rehearse</strong> ticked to try the release without releasing. The release job also waits for approval in the <code>release</code> environment. It builds and signs a throwaway tag on the runner, then stops before anything is attested, pushed or published.</p>
 <p>The <code>wordpress-org-rehearsal</code> job then deploys the zip it built as a dry run, with no credentials (the SVN checkout is anonymous): the log ends with the <code>svn status</code> of trunk, the new tag and <code>assets/</code>, and nothing is committed. Rehearse before each release and read that list.</p>

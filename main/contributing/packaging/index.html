@@ -1477,6 +1477,8 @@
       
         
       
+        
+      
     
     
     
@@ -2427,6 +2429,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/0033-rolling-next-prerelease/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0033 Rolling next pre-release
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2755,7 +2785,7 @@ make<span class="w"> </span>test-release<span class="w">                </span><
 <li><code>make dist-check</code> fails if the contents are not on the allowlist, a required file is missing or the version is wrong. It also fails if the zip holds any of the WordPress.org asset files (see below). The plugin has no runtime dependencies, and it fails if one appears in <code>composer.json</code>'s <code>require</code> or the zip.</li>
 <li><code>make test-dist</code> installs the zip into a fresh WordPress, then activates, deactivates and uninstalls it.</li>
 <li><code>make plugin-check</code> runs WordPress.org's Plugin Check on the zip (it fails on errors).</li>
-<li><code>make test-release</code> rehearses the scripts the release workflow runs: the copyright year and the signed commit request.</li>
+<li><code>make test-release</code> rehearses the scripts the release workflow runs: the copyright year, the signed commit request, tag signing, and the <code>next</code> pre-release helpers (<code>bin/next-version.sh</code>, <code>bin/runtime-changes.sh</code>).</li>
 </ul>
 <h3 id="reproducible-zip-and-sbom">Reproducible zip and SBOM<a class="headerlink" href="#reproducible-zip-and-sbom" title="Permanent link">&para;</a></h3>
 <p>The zip is reproducible. <code>make dist-repro</code> builds it twice from fresh clones of <code>HEAD</code> (so only committed changes count), with a different umask, file times and time zone, and fails if the SHA-256 differs. <code>make sbom</code> writes a CycloneDX SBOM of the zip contents to <code>build/wp-updates-notifier-&lt;version&gt;.cdx.json</code>.</p>
