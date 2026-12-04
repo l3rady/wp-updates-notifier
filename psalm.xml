@@ -36,6 +36,27 @@
 		<UndefinedClass errorLevel="suppress" />
 		<UndefinedConstant errorLevel="suppress" />
 		<UndefinedFunction errorLevel="suppress" />
+
+		<!--
+			Psalm reads a bare @internal as internal to the WPUN namespace. These three files are the plugin's own
+			facade over its internal classes, in the global namespace: the bootstrap, the public sc_wpun_*()
+			functions and the deprecated legacy class. They reach inside on purpose (docs/developers/stability.md).
+			Modules and examples use the public API only, so they stay flagged.
+		-->
+		<InternalClass>
+			<errorLevel type="suppress">
+				<file name="wp-updates-notifier.php" />
+				<file name="includes/functions.php" />
+				<file name="includes/class-sc-wp-updates-notifier.php" />
+			</errorLevel>
+		</InternalClass>
+		<InternalMethod>
+			<errorLevel type="suppress">
+				<file name="wp-updates-notifier.php" />
+				<file name="includes/functions.php" />
+				<file name="includes/class-sc-wp-updates-notifier.php" />
+			</errorLevel>
+		</InternalMethod>
 	</issueHandlers>
 
 	<stubs>
