@@ -50,6 +50,8 @@ services:
       - ../..:/var/www/html/wp-content/plugins/wp-updates-notifier:ro
       - ../../docker/dev-plugins/wpun-field-showcase:/var/www/html/wp-content/plugins/wpun-field-showcase:ro
       - ../../docker/dev-plugins/wpun-dummy:/var/www/html/wp-content/plugins/wpun-dummy:ro
+      # Refuses core's plugin actions on the Plugins screen, so the scan cannot turn plugins off (plugins-guard.php).
+      - ./plugins-guard.php:/var/www/html/wp-content/mu-plugins/wpun-dast-plugins-guard.php:ro
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
       interval: 3s
