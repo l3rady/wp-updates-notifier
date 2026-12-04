@@ -126,12 +126,14 @@ mkdir -p "$next_dir/bin"
 cp "$here/bin/next-version.sh" "$next_dir/bin/"
 cp "$here/wp-updates-notifier.php" "$next_dir/"
 current="$(sed -n 's/^ \* Version: //p' "$next_dir/wp-updates-notifier.php" | head -n 1)"
-got="$(SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh" 3.0.0)"
-[ "$got" = "3.0.0-dev.20261203211045" ] || fail "explicit target version gave '$got'"
-got_later="$(SOURCE_DATE_EPOCH=1796332246 sh "$next_dir/bin/next-version.sh" 3.0.0)"
-[ "$got_later" = "3.0.0-dev.20261203211046" ] || fail "later timestamp gave '$got_later'"
-
 major="${current%%.*}"; rest="${current#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
+# The target is the next major, so it always sorts after the current version.
+target="$((major + 1)).0.0"
+got="$(SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh" "$target")"
+[ "$got" = "$target-dev.20261203211045" ] || fail "explicit target version gave '$got'"
+got_later="$(SOURCE_DATE_EPOCH=1796332246 sh "$next_dir/bin/next-version.sh" "$target")"
+[ "$got_later" = "$target-dev.20261203211046" ] || fail "later timestamp gave '$got_later'"
+
 want_fallback="$major.$minor.$((patch + 1))-dev.20261203211045"
 got_fallback="$(SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh")"
 [ "$got_fallback" = "$want_fallback" ] || fail "fallback next-patch version gave '$got_fallback', expected '$want_fallback'"
@@ -140,7 +142,7 @@ php -r '
 	$checks = array(
 		array( $argv[1], $argv[2], "<" ),
 		array( $argv[2], $argv[3], "<" ),
-		array( $argv[3], "3.0.0", "<" ),
+		array( $argv[3], $argv[6], "<" ),
 		array( $argv[1], $argv[4], "<" ),
 		array( $argv[4], $argv[5], "<" ),
 	);
@@ -150,14 +152,14 @@ php -r '
 			exit( 1 );
 		}
 	}
-' "$current" "$got" "$got_later" "$got_fallback" "$major.$minor.$((patch + 1))" || fail "next version ordering failed"
+' "$current" "$got" "$got_later" "$got_fallback" "$major.$minor.$((patch + 1))" "$target" || fail "next version ordering failed"
 
 for bad in not-a-version v3.0.0 3.0.0-rc.1; do
 	if SOURCE_DATE_EPOCH=1796332245 sh "$next_dir/bin/next-version.sh" "$bad" > /dev/null 2>&1; then
 		fail "invalid target version '$bad' was accepted"
 	fi
 done
-if SOURCE_DATE_EPOCH=notanumber sh "$next_dir/bin/next-version.sh" 3.0.0 > /dev/null 2>&1; then
+if SOURCE_DATE_EPOCH=notanumber sh "$next_dir/bin/next-version.sh" "$target" > /dev/null 2>&1; then
 	fail "non-numeric SOURCE_DATE_EPOCH was accepted"
 fi
 
@@ -170,11 +172,12 @@ fi
 	git config commit.gpgsign false
 	git add wp-updates-notifier.php bin/next-version.sh
 	GIT_AUTHOR_DATE='1796332245 +0000' GIT_COMMITTER_DATE='1796332245 +0000' git commit -qm init
-	stamped="$(env -u SOURCE_DATE_EPOCH sh bin/next-version.sh --stamp 3.0.0)"
-	[ "$stamped" = "3.0.0-dev.20261203211045" ] || fail "git-time --stamp gave '$stamped'"
-	grep -qx ' \* Version: 3\.0\.0-dev\.20261203211045' wp-updates-notifier.php || fail "Version header was not stamped"
-	grep -qx "defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '3.0.0-dev.20261203211045' );" wp-updates-notifier.php || fail "SC_WPUN_VERSION was not stamped"
-	sed -n '/x-release-please-start-version/,/x-release-please-end/p' wp-updates-notifier.php | grep -qx ' \* Version: 3\.0\.0-dev\.20261203211045' || fail "release-please markers were broken by --stamp"
+	stamped="$(env -u SOURCE_DATE_EPOCH sh bin/next-version.sh --stamp "$target")"
+	target_re="$(printf '%s' "$target" | sed 's/\./\\./g')"
+	[ "$stamped" = "$target-dev.20261203211045" ] || fail "git-time --stamp gave '$stamped'"
+	grep -qx " \\* Version: $target_re-dev\\.20261203211045" wp-updates-notifier.php || fail "Version header was not stamped"
+	grep -qxF "defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '$target-dev.20261203211045' );" wp-updates-notifier.php || fail "SC_WPUN_VERSION was not stamped"
+	sed -n '/x-release-please-start-version/,/x-release-please-end/p' wp-updates-notifier.php | grep -qx " \\* Version: $target_re-dev\\.20261203211045" || fail "release-please markers were broken by --stamp"
 )
 echo "ok: next pre-release version"
 
