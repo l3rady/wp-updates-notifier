@@ -1,7 +1,7 @@
 === {{name}} ===
 Contributors: l3rady
 Donate link: {{donate_link}}
-Tags: updates, notifications, email, monitor
+Tags: updates, notifications, email, monitor, multisite
 Requires at least: {{requires_at_least}}
 Tested up to: 7.1
 Requires PHP: {{requires_php}}
@@ -26,6 +26,7 @@ Each new version is reported once, not on every check. Version 2.0.0 is a ground
 * Sends a signed JSON webhook (the Standard Webhooks scheme) to Zapier, Make, n8n, Home Assistant or your own code, and tells the receiver when a reported update has been installed.
 * Lets you set up more than one email channel, each with its own recipients, its own choice of updates and its own reminders.
 * Can watch only the plugins and themes you have active.
+* Works on multisite networks: network-activate it for one set of settings, one check and one email for the whole network.
 * Runs a check on demand with **Check for updates and notify now**.
 * Hides the WordPress update notice from users who cannot update WordPress.
 * Takes its channels and settings from code if you like: `wp-config.php` constants, environment variables or your own configuration source, so a fleet of sites can share one setup.
@@ -56,6 +57,8 @@ WordPress 6.7 or newer and PHP 7.4 or newer, on a single site or a multisite net
 1. In WordPress, go to **Plugins → Add New**, search for "WP Updates Notifier", click **Install Now**, then **Activate**.
 2. Go to **Settings → Updates Notifier**. The first check runs on one of the next page loads of your site, and emails go to the administration email address in **Settings → General**.
 3. On the **Channels** tab, click **Send test** under **Email** to check that the email arrives. Click **Edit** to change where it goes.
+
+On a multisite network, go to **Plugins** in the Network Admin and click **Network Activate**. The settings are in **Network Admin → Settings → Updates Notifier**.
 
 You can also install it with Composer through [WordPress Packagist](https://wpackagist.org/) (`composer require wpackagist-plugin/wp-updates-notifier`), or upload the zip attached to each [GitHub release](https://github.com/l3rady/wp-updates-notifier/releases).
 
@@ -97,6 +100,7 @@ Please don't post it in the support forum or in a public GitHub issue. Report it
 4. The Muted tab: the plugins and themes muted for good, for one version, or in code, and a form to mute or snooze another.
 5. An update email listing the updates that are waiting.
 6. Site Health: the problems the plugin reports, such as checks that are not running or a channel that failed to deliver.
+7. On a multisite network: the same settings in the Network Admin, one set for every site.
 
 == Changelog ==
 
@@ -105,7 +109,7 @@ Please don't post it in the support forum or in a public GitHub issue. Report it
 == Upgrade Notice ==
 
 = 3.0.0 =
-Slack is back as a channel. If you had Slack switched on in 1.x, the first check after the update posts what is still waiting to your Slack webhook; if it was off, it stays off. The old SC_WP_Updates_Notifier class is deprecated and goes in 4.0.0; code using it shows notices with WP_DEBUG.
+On multisite it runs only when network-activated, with one set of settings copied from the main site; a copy activated per site stops until a super admin network-activates it. Slack is back: if it was on in 1.x, the first check posts what is still waiting. SC_WP_Updates_Notifier is deprecated.
 
 = 2.0.0 =
 From 1.5 or 1.6: activate the plugin again after updating (main file renamed, settings kept). Slack is no longer supported; its settings are kept. WordPress's auto-update emails now go to the admin email. Emails have a new subject, the default From unless set, and no HTML entities.

@@ -1,8 +1,13 @@
 // Playwright settings for `make a11y` (tests/e2e/run.sh). Runs inside the Playwright image, on the compose network.
 const { defineConfig } = require( '@playwright/test' );
 
+// `make a11y-ms` (A11Y_MULTISITE=1) runs only the network spec, on a multisite; `make a11y` runs all the others.
+const multisite = !! process.env.A11Y_MULTISITE;
+
 module.exports = defineConfig( {
 	testDir: './specs',
+	testMatch: '*.spec.js',
+	testIgnore: multisite ? [ '**/!(network).spec.js' ] : [ '**/network.spec.js' ],
 	outputDir: './reports/results',
 	globalSetup: require.resolve( './specs/global-setup.js' ),
 	// The checks only read, apart from the failed save, which stores one transient for the user. One worker keeps the

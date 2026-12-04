@@ -1,0 +1,21 @@
+# Added to compose.yml by `make e2e-upgrade-ms` (run.sh, UPGRADE_MULTISITE=1): the same throwaway site as a subdirectory
+# multisite with a sub-site, where the real 2.0.0 is installed and updated to the zip of `make dist`.
+# Its own compose project (wpun-upgrade-ms plus the checkout token). It shares the tests/e2e lock with
+# `make e2e-upgrade`.
+services:
+  wordpress:
+    volumes:
+      - ../apache-ms.conf:/etc/apache2/sites-available/000-default.conf:ro
+
+  wp-cli:
+    environment:
+      SITE_KIND: network
+      UPGRADE_TO: ${UPGRADE_TO:-3.0.0}
+
+  wpcli:
+    volumes:
+      - ./reset-ms.php:/upgrade/reset-ms.php:ro
+
+  playwright:
+    environment:
+      UPGRADE_MULTISITE: "1"

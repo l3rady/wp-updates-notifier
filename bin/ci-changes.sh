@@ -235,11 +235,12 @@ tests/flows/playwright.config.js e2e
 tests/flows/opcache.ini   e2e
 tests/flows/control.php   e2e phpcs
 tests/flows/reset.php     e2e phpcs
-# make e2e-upgrade (tests/flows/upgrade) installs 1.6.0 from WordPress.org: no pull request job runs it, so run it
-# before a release. phpcs lints its PHP files.
+# make e2e-upgrade and make e2e-upgrade-ms (tests/flows/upgrade) install 1.6.0 and 2.0.0 from WordPress.org: no pull
+# request job runs them, so run them before a release. phpcs lints its PHP files.
 tests/flows/upgrade/*     -
 tests/flows/upgrade/*.php phpcs
-# Local only (make dast, make screenshots, make blueprint-smoke, make e2e-upgrade): no pull request job runs them.
+# Local only (make dast, make screenshots, make blueprint-smoke, make e2e-upgrade, make e2e-upgrade-ms): no pull
+# request job runs them.
 tests/dast/*              -
 tests/screenshots/*       -
 tests/blueprint-smoke/*   -

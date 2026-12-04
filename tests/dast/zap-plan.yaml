@@ -1,6 +1,7 @@
 # OWASP ZAP automation plan for `make dast` (tests/dast/run.sh): a full run is defined by this file, with no clicking.
 # It attacks only the plugin's own surface on the throwaway site from tests/dast/compose.yml, as an administrator, then
 # probes the same URLs with no login. The run fails on any Medium or High alert, any failed test and any warning.
+# A single site only: why a multisite scan adds nothing is in docs/contributing/security-checks.md ("Multisite").
 ---
 env:
   contexts:

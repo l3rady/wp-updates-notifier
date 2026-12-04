@@ -285,7 +285,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # axe (WCAG 2.2 A and AA) and keyboard checks of the settings screen in a browser, on a throwaway site (tests/e2e).
+  # axe (WCAG 2.2 A and AA) and keyboard checks of the settings screen in a browser, on a throwaway site (tests/e2e),
+  # then of the network settings screen on a throwaway multisite (make a11y-ms).
   # Any violation fails the job; the Playwright report is kept when it does.
   a11y:
     needs: changes
@@ -298,6 +299,8 @@ jobs:
           persist-credentials: false
       - name: Accessibility checks (axe and keyboard)
         run: make a11y
+      - name: Accessibility checks of the network screen (multisite)
+        run: make a11y-ms
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -13,7 +13,7 @@ hide:
 
 <p class="wpun-lead">A free, open source, extensible, developer-friendly, accessible and security-conscious update notifier for WordPress.</p>
 
-WP Updates Notifier checks your site on a schedule and emails you when WordPress core, a plugin or a theme has an update waiting, so you know without logging in. It is made for sites you rarely visit and for sites you look after for clients.
+WP Updates Notifier checks your site on a schedule and emails you when WordPress core, a plugin or a theme has an update waiting, so you know without logging in. It is made for sites you rarely visit and for sites you look after for clients. It works on single sites and on multisite networks, where you network-activate it.
 
 [Install from WordPress.org](https://wordpress.org/plugins/wp-updates-notifier/){ .md-button .md-button--primary }
 [Read the user guide](users/README.md){ .md-button }

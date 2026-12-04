@@ -1,0 +1,16 @@
+# Added to compose.yml by `make a11y-ms` (run.sh, A11Y_MULTISITE=1): the same throwaway site as a subdirectory
+# multisite with the plugin network-activated. Paths are relative to compose.yml.
+# Its own compose project (wpun-e2e-ms plus the checkout token). It shares the tests/e2e lock with `make a11y`, so the
+# two do not run at the same time in one checkout.
+services:
+  wordpress:
+    volumes:
+      - ../flows/apache-ms.conf:/etc/apache2/sites-available/000-default.conf:ro
+
+  wp-cli:
+    environment:
+      SITE_KIND: network
+
+  playwright:
+    environment:
+      A11Y_MULTISITE: "1"

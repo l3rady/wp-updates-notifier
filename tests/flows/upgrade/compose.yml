@@ -88,6 +88,7 @@ services:
     environment:
       <<: *db
       SITE_URL: http://wordpress:8080
+      UPGRADE_TO: ${UPGRADE_TO:-2.0.0}
     entrypoint: ["wp"]
 
   # The same as a small server the specs call (../control.php), so a test can run real WP-CLI between browser steps.

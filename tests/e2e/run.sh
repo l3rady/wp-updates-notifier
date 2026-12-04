@@ -8,6 +8,9 @@
 # volumes included, when the script ends, whatever the outcome. Reports go to tests/e2e/reports/ (html/index.html, and
 # the violations on the terminal).
 #
+# A11Y_MULTISITE=1 (`make a11y-ms`) checks the network settings screen instead, on a multisite with the plugin
+# network-activated (tests/e2e/compose.multisite.yml), as the project wpun-e2e-ms.
+#
 # One run of the tests/e2e group per checkout (tests/lib/suite.sh): a second one fails at once.
 #
 # Run from the repository root, by the Makefile. E2E_KEEP=1 leaves the site up afterwards, to look at it (the script
@@ -18,17 +21,26 @@ set -eu
 # shellcheck source=tests/lib/suite.sh
 . tests/lib/suite.sh
 
+PROJECT=wpun-e2e
+LABEL='make a11y'
+FILES='-f tests/e2e/compose.yml'
+if [ -n "${A11Y_MULTISITE:-}" ]; then
+	PROJECT=wpun-e2e-ms
+	LABEL='make a11y-ms'
+	FILES="$FILES -f tests/e2e/compose.multisite.yml"
+fi
+
 compose() {
-	# COMPOSE_EXTRA is a list of options, so it must be split.
+	# FILES and COMPOSE_EXTRA are lists of options, so they must be split.
 	# shellcheck disable=SC2086
-	docker compose --progress quiet -p "$SUITE_PROJECT" -f tests/e2e/compose.yml ${COMPOSE_EXTRA:-} "$@"
+	docker compose --progress quiet -p "$SUITE_PROJECT" $FILES ${COMPOSE_EXTRA:-} "$@"
 }
 
 teardown() {
 	compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 }
-SUITE_FILES='-f tests/e2e/compose.yml'
-suite_start e2e 'make a11y' wpun-e2e "${E2E_KEEP:-}"
+SUITE_FILES="$FILES"
+suite_start e2e "$LABEL" "$PROJECT" "${E2E_KEEP:-}"
 
 # The host user owns the reports: the container runs as that user, and a directory made by Docker would be root's.
 rm -rf tests/e2e/reports

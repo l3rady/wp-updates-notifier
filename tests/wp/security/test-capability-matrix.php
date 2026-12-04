@@ -17,7 +17,9 @@ require_once __DIR__ . '/class-wpun-security-test-case.php';
 
 /**
  * The endpoints are found in `$wp_filter` after the admin hooks are registered, so a new endpoint is tested
- * without anyone writing a test: a hook without a request builder below fails the run.
+ * without anyone writing a test: a hook without a request builder below fails the run. On multisite the network
+ * settings screen saves through the same admin-post handler as a single site (#459), and discovery also looks at
+ * the `network_admin_edit_*` family, so a handler added there is tested too.
  *
  * Who is refused, and who is not, follows `Settings_Page::capability()` (#328):
  *
@@ -130,9 +132,10 @@ class Test_Security_Capability_Matrix extends WPUN_Security_Test_Case {
 	// Discovery.
 
 	/**
-	 * Every hook of the admin-post and AJAX families that the plugin hooks into.
+	 * Every hook of the admin-post, AJAX and network edit families that the plugin hooks into.
 	 *
-	 * The family is any hook that starts with `admin_post` or `wp_ajax`, which takes in the `nopriv` variants.
+	 * The family is any hook that starts with `admin_post`, `wp_ajax` or `network_admin_edit`, which takes in the
+	 * `nopriv` variants.
 	 *
 	 * @return array<string, string[]> Callbacks by hook name.
 	 */
@@ -140,7 +143,7 @@ class Test_Security_Capability_Matrix extends WPUN_Security_Test_Case {
 		$found = array();
 
 		foreach ( $GLOBALS['wp_filter'] as $hook => $wp_hook ) {
-			if ( 1 !== preg_match( '/^(admin_post|wp_ajax)(_|$)/', (string) $hook ) ) {
+			if ( 1 !== preg_match( '/^(admin_post|wp_ajax|network_admin_edit)(_|$)/', (string) $hook ) ) {
 				continue;
 			}
 			foreach ( $wp_hook->callbacks as $callbacks ) {
@@ -211,6 +214,7 @@ class Test_Security_Capability_Matrix extends WPUN_Security_Test_Case {
 			'wp_ajax_nopriv_wpun_probe'     => array( Check_Now::class, 'handle' ),
 			'admin_post_nopriv_wpun_probe'  => 'sc_wpun',
 			'admin_post_wpun_probe_foreign' => '__return_true',
+			'network_admin_edit_wpun_probe' => array( sc_wpun()->settings_page(), 'handle_save' ),
 		);
 		foreach ( $probes as $hook => $callback ) {
 			add_action( $hook, $callback );
@@ -218,8 +222,9 @@ class Test_Security_Capability_Matrix extends WPUN_Security_Test_Case {
 
 		$problems = $this->coverage_problems( $this->plugin_endpoints() );
 
-		$this->assertCount( 4, $problems, implode( "\n", $problems ) );
+		$this->assertCount( 5, $problems, implode( "\n", $problems ) );
 		$this->assertStringContainsString( 'wp_ajax_wpun_probe_function', implode( "\n", $problems ) );
+		$this->assertStringContainsString( 'network_admin_edit_wpun_probe', implode( "\n", $problems ), 'A network edit handler needs a request builder too.' );
 		$this->assertStringNotContainsString( 'wpun_probe_foreign', implode( "\n", $problems ), 'A core callback on a similar hook is not the plugin\'s.' );
 
 		// The same failure message, as a test run would show it.

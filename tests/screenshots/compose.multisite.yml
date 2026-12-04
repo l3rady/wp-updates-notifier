@@ -1,0 +1,12 @@
+# Added to compose.yml by the second pass of `make screenshots` (run.sh): the same throwaway site as a subdirectory
+# multisite with the plugin network-activated, photographed in the Network Admin (screenshot 7). It runs as the same
+# compose project, after the single site has been removed, so the service names and the example.com alias are the same.
+# apache-ms.conf is only needed to visit a sub-site; it is mounted so the network is a working one.
+services:
+  wordpress:
+    volumes:
+      - ../flows/apache-ms.conf:/etc/apache2/sites-available/000-default.conf:ro
+
+  wp-cli:
+    environment:
+      SITE_KIND: network

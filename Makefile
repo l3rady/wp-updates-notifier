@@ -90,7 +90,7 @@ QUALITY_STAN := --no-progress --no-ansi --memory-limit=1G --error-format=table
 QUALITY_BASELINE_SED := -e 's\#^\t\t\tpath: /app/\(.*\)$$\#\t\t\tpath: ../../\1\n\t\t\treportUnmatched: true\#'
 
 .DEFAULT_GOAL := help
-.PHONY: help build shell composer deps dist dist-check dist-repro sbom test-dist plugin-check check-headers readme test-readme blueprint check-blueprint test-blueprint blueprint-smoke check-hooks hook-docs translations-edit translations-todo translations check-translations check-public-api lint commits fix stan stan-baseline rector rector-fix smoke test test-wp test-wp-ms test-release test-known-bugs test-slowest coverage test-coverage-diff mutation mutation-changed matrix docs docs-serve docs-a11y docs-links docs-deploy assets wporg-assets wporg-assets-check test-wporg-assets up down clean site-setup site-log site-log-ms wp wp-ms check-workflows ci-changes test-ci-changes test-ci-failure-issue test-docs-links test-ci-annotations zizmor secrets secrets-history secrets-tree secrets-zip secrets-zip-scan audit audit-composer audit-osv audit-images sast sast-scan sast-test sast-ignores taint dast a11y e2e e2e-ms e2e-upgrade screenshots security quality quality-dupes quality-dead quality-complexity quality-rector quality-check quality-check-dupes quality-check-dead quality-check-complexity quality-check-rector quality-baseline quality-baseline-dead quality-baseline-complexity quality-baseline-rector test-check test-browser-suite test-commit-msg hooks test-git-mount test-isolation testdb check check-full
+.PHONY: help build shell composer deps dist dist-check dist-repro sbom test-dist plugin-check check-headers readme test-readme blueprint check-blueprint test-blueprint blueprint-smoke check-hooks hook-docs translations-edit translations-todo translations check-translations check-public-api lint commits fix stan stan-baseline rector rector-fix smoke test test-wp test-wp-ms test-release test-known-bugs test-slowest coverage test-coverage-diff mutation mutation-changed matrix docs docs-serve docs-a11y docs-links docs-deploy assets wporg-assets wporg-assets-check test-wporg-assets up down clean site-setup site-log site-log-ms wp wp-ms check-workflows ci-changes test-ci-changes test-ci-failure-issue test-docs-links test-ci-annotations zizmor secrets secrets-history secrets-tree secrets-zip secrets-zip-scan audit audit-composer audit-osv audit-images sast sast-scan sast-test sast-ignores taint dast a11y a11y-ms e2e e2e-ms e2e-upgrade e2e-upgrade-ms screenshots security quality quality-dupes quality-dead quality-complexity quality-rector quality-check quality-check-dupes quality-check-dead quality-check-complexity quality-check-rector quality-baseline quality-baseline-dead quality-baseline-complexity quality-baseline-rector test-check test-browser-suite test-commit-msg hooks test-git-mount test-isolation testdb check check-full
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  %-20s %s\n", $$1, $$2}'
@@ -244,7 +244,7 @@ check: ## What a pull request must pass, with short output: lint, rector, stan, 
 
 CHECK_COMMITS = $(if $(shell git rev-list origin/main..HEAD 2>/dev/null | head -n 1),commits)
 check-full: ## make check plus what CI also runs: quality-check, coverage, sast, taint, a11y, e2e and commits (slow; logs in build/check/)
-	@sh bin/check.sh lint rector stan check-hooks check-translations check-public-api quality-check coverage sast taint a11y e2e $(CHECK_COMMITS)
+	@sh bin/check.sh lint rector stan check-hooks check-translations check-public-api quality-check coverage sast taint a11y a11y-ms e2e $(CHECK_COMMITS)
 
 dist: ## Build build/wp-updates-notifier-<version>.zip (runtime files only)
 	$(COMPOSE) run --build --rm $(GIT_MOUNT) php sh bin/build-dist.sh
@@ -259,7 +259,7 @@ sbom: dist ## Write a CycloneDX SBOM of the built zip to build/wp-updates-notifi
 	@v=$$(sed -n 's/^ \* Version: //p' wp-updates-notifier.php | head -n 1); \
 	$(COMPOSE) --profile security run --rm -T syft dir:/build/wp-updates-notifier --source-name wp-updates-notifier --source-version "$$v" -o cyclonedx-json=/build/wp-updates-notifier-$$v.cdx.json
 
-test-dist: testdb ## Install the zip into a fresh WordPress, activate, deactivate and uninstall it
+test-dist: testdb ## Install the zip into a fresh WordPress and a fresh multisite, activate, deactivate and uninstall it
 	$(COMPOSE) run --build --rm -e WPUN_RUN_TOKEN=$(WPUN_TOKEN)d dist sh bin/test-dist.sh
 
 plugin-check: testdb ## Run WordPress.org's Plugin Check on the zip (fails on errors)
@@ -455,6 +455,9 @@ dast: ## OWASP ZAP against a throwaway copy of the site (own compose project wpu
 a11y: ## axe and keyboard checks of the settings screen on a throwaway site (own compose project wpun-e2e, never touches make up)
 	@./tests/e2e/run.sh
 
+a11y-ms: ## axe and keyboard checks of the network settings screen on a multisite with the plugin network-activated (own compose project wpun-e2e-ms, never beside make a11y in one checkout)
+	@A11Y_MULTISITE=1 ./tests/e2e/run.sh
+
 e2e: ## End-to-end flows in a browser on a throwaway site with fake updates and Mailpit: settings, channels, a real update check (own compose project wpun-flows, never touches make up)
 	@./tests/flows/run.sh
 
@@ -464,7 +467,10 @@ e2e-ms: ## The core path of make e2e on a multisite with the plugin network-acti
 e2e-upgrade: dist ## Update the real 1.6.0 from WordPress.org to the zip of make dist three ways (WP-CLI, Plugins screen, auto-update); needs the network, local only (own compose project wpun-upgrade, never touches make up)
 	@./tests/flows/upgrade/run.sh
 
-screenshots: ## Regenerate .wordpress-org/screenshot-1.png to 6 from a throwaway site with made-up data (own compose project wpun-shots, never touches make up)
+e2e-upgrade-ms: dist ## Update the real 2.0.0 from WordPress.org to the zip of make dist on a multisite, network-activated and activated per site; needs the network, local only (own compose project wpun-upgrade-ms, never touches make up)
+	@UPGRADE_MULTISITE=1 ./tests/flows/upgrade/run.sh
+
+screenshots: ## Regenerate .wordpress-org/screenshot-1.png to 7 from throwaway sites, one single site and one multisite with made-up data (own compose project wpun-shots, never touches make up)
 	@./tests/screenshots/run.sh
 
 assets: ## Render the plugin icon, banner and docs site brand files from the SVG sources in .wordpress-org/src (docker/assets)

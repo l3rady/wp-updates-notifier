@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Breaks the `make screenshots` site on purpose, for the Site Health screenshot (5). run.sh runs it after screenshots 1
+# Breaks the `make screenshots` site on purpose, for the Site Health screenshot (6). run.sh runs it after screenshots 1
 # to 4, which need the update check to have delivered: the update check is overdue by five days, the Office email
 # channel failed its last delivery, an enabled channel has no module, and WP-Cron is off (so nothing can run the
 # overdue check while the page is photographed). Made-up data only, no email address in the error.

@@ -13,6 +13,8 @@
  *   to the real Slack, and lets a test see what would have been posted. It is on from the start, as 1.6.0 posts too.
  * - `package`: the address of the 2.0.0 zip. WordPress is told the 1.x plugin has an update, at that address, as if
  *   WordPress.org offered it. Everything after that is WordPress's own updater.
+ * - `version` (`make e2e-upgrade-ms`): the version the package offers, with the plugin's current main file as the one
+ *   updated, instead of 2.0.0 for the 1.x file. reset-ms.php sets both: the network test updates the real 2.0.0.
  *
  * @package wp-updates-notifier
  */
@@ -64,7 +66,7 @@ if ( ! empty( $wpun_stage['package'] ) ) {
 			if ( ! is_object( $transient ) ) {
 				$transient = new stdClass();
 			}
-			$file                         = 'wp-updates-notifier/class-sc-wp-updates-notifier.php';
+			$file                         = empty( $wpun_stage['version'] ) ? 'wp-updates-notifier/class-sc-wp-updates-notifier.php' : 'wp-updates-notifier/wp-updates-notifier.php';
 			$transient->response          = isset( $transient->response ) && is_array( $transient->response ) ? $transient->response : array();
 			$transient->checked           = isset( $transient->checked ) && is_array( $transient->checked ) ? $transient->checked : array();
 			$transient->last_checked      = time();
@@ -72,7 +74,7 @@ if ( ! empty( $wpun_stage['package'] ) ) {
 				'id'           => 'w.org/plugins/wp-updates-notifier',
 				'slug'         => 'wp-updates-notifier',
 				'plugin'       => $file,
-				'new_version'  => '2.0.0',
+				'new_version'  => empty( $wpun_stage['version'] ) ? '2.0.0' : (string) $wpun_stage['version'],
 				'url'          => 'https://wordpress.org/plugins/wp-updates-notifier/',
 				'package'      => $wpun_stage['package'],
 				'tested'       => implode( '.', array_slice( explode( '.', wp_get_wp_version() ), 0, 2 ) ),

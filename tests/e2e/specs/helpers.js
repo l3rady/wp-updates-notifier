@@ -2,6 +2,8 @@
 const AxeBuilder = require( '@axe-core/playwright' ).default;
 
 const SETTINGS = '/wp-admin/options-general.php?page=wp-updates-notifier';
+// The network screen of `make a11y-ms` (A11Y_MULTISITE=1): other admin chrome, and it prints its own notices.
+const NETWORK_SETTINGS = '/wp-admin/network/settings.php?page=wp-updates-notifier';
 const CHANNELS = `${ SETTINGS }&tab=channels`;
 const ABOUT = `${ SETTINGS }&tab=about`;
 const MUTED = `${ SETTINGS }&tab=muted`;
@@ -46,4 +48,4 @@ function watchConsole( page ) {
 	return errors;
 }
 
-module.exports = { SETTINGS, CHANNELS, ABOUT, MUTED, VIEWS, TAGS, scan, describe, watchConsole };
+module.exports = { SETTINGS, NETWORK_SETTINGS, CHANNELS, ABOUT, MUTED, VIEWS, TAGS, scan, describe, watchConsole };

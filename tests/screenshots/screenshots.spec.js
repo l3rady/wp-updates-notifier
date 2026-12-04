@@ -1,7 +1,8 @@
-// The WordPress.org screenshots: .wordpress-org/screenshot-1.png to screenshot-6.png, in the order of SHOTS. The
+// The WordPress.org screenshots: .wordpress-org/screenshot-1.png to screenshot-7.png, in the order of SHOTS. The
 // captions are the `== Screenshots ==` list of .wordpress-org/readme/template.txt, in the same order: change both
 // together. Screenshot 6 (Site Health) is taken in a second run, after seed-health.sh has broken the site; run.sh
-// selects it by its name ("screenshot 6").
+// selects it by its name ("screenshot 6"). Screenshot 7 (the settings in the Network Admin of a multisite) is
+// taken in a third run, on another site, and selected by its name too.
 const path = require( 'path' );
 const { test, expect } = require( '@playwright/test' );
 
@@ -10,6 +11,7 @@ const MAILPIT = process.env.MAILPIT_URL || 'http://mailpit:8025';
 const SETTINGS = '/wp-admin/options-general.php?page=wp-updates-notifier';
 const CHANNELS = `${ SETTINGS }&tab=channels`;
 const MUTED = `${ SETTINGS }&tab=muted`;
+const NETWORK_SETTINGS = '/wp-admin/network/settings.php?page=wp-updates-notifier';
 
 // The id of the newest message sent to an address, from Mailpit's API.
 async function messageTo( request, address ) {
@@ -25,6 +27,7 @@ const SHOTS = [
 	{ name: 'Muted tab', url: MUTED, ready: '.sc-wpun-muted' },
 	{ name: 'Update email in Mailpit', mail: 'office@example.com' },
 	{ name: 'Site Health', url: '/wp-admin/site-health.php', health: true },
+	{ name: 'General tab in the Network Admin', url: NETWORK_SETTINGS, ready: 'h1' },
 ];
 
 test.describe.configure( { mode: 'serial' } );

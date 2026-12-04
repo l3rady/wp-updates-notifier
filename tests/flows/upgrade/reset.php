@@ -38,6 +38,8 @@ foreach ( array( 'sc_wpun_settings', 'sc_wpun_settings_ver', 'sc_wpun_channels',
 	delete_option( $wpun_option );
 }
 delete_site_transient( 'update_plugins' );
+// WordPress's own core offer, fetched while the site was set up: a newer minor release would be auto-updated by the test.
+delete_site_transient( 'update_core' );
 delete_transient( 'sc_wpun_settings_errors' );
 $wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE 'sc\\_wpun\\_%'" );
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%sc\\_wpun%' OR option_name LIKE '\\_transient\\_settings\\_errors%'" );

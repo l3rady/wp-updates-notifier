@@ -11,6 +11,9 @@
 # It mounts tests/e2e, so it shares one lock with `make a11y` and the other suites that do (tests/lib/suite.sh): one
 # of them per checkout at a time, and a second fails at once.
 #
+# UPGRADE_MULTISITE=1 (`make e2e-upgrade-ms`) installs the real 2.0.0 on a multisite instead, and updates it to the zip
+# given a 3.0.0 header (tests/flows/upgrade/compose.multisite.yml), as the project wpun-upgrade-ms.
+#
 # Run from the repository root, by the Makefile, after `make dist` (the Makefile target depends on it). E2E_KEEP=1 leaves
 # the site up afterwards (the script prints the `docker compose down -v` command that removes it). COMPOSE_EXTRA adds
 # compose options (tests only). FLOWS_ARGS is passed to `playwright test`, for example FLOWS_ARGS=update-cli.spec.js.
@@ -20,17 +23,29 @@ set -eu
 # shellcheck source=tests/lib/suite.sh
 . tests/lib/suite.sh
 
+PROJECT=wpun-upgrade
+LABEL='make e2e-upgrade'
+FILES='-f tests/flows/upgrade/compose.yml'
+if [ -n "${UPGRADE_MULTISITE:-}" ]; then
+	PROJECT=wpun-upgrade-ms
+	LABEL='make e2e-upgrade-ms'
+	FILES="$FILES -f tests/flows/upgrade/compose.multisite.yml"
+	# The package must look newer than the real 2.0.0 it replaces.
+	UPGRADE_TO="${UPGRADE_TO:-3.0.0}"
+	export UPGRADE_TO
+fi
+
 compose() {
-	# COMPOSE_EXTRA is a list of options, so it must be split.
+	# FILES and COMPOSE_EXTRA are lists of options, so they must be split.
 	# shellcheck disable=SC2086
-	docker compose --progress quiet -p "$SUITE_PROJECT" -f tests/flows/upgrade/compose.yml ${COMPOSE_EXTRA:-} "$@"
+	docker compose --progress quiet -p "$SUITE_PROJECT" $FILES ${COMPOSE_EXTRA:-} "$@"
 }
 
 teardown() {
 	compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 }
-SUITE_FILES='-f tests/flows/upgrade/compose.yml'
-suite_start e2e 'make e2e-upgrade' wpun-upgrade "${E2E_KEEP:-}"
+SUITE_FILES="$FILES"
+suite_start e2e "$LABEL" "$PROJECT" "${E2E_KEEP:-}"
 
 ls build/wp-updates-notifier-*.zip >/dev/null 2>&1 || { echo 'No zip in build/: run make dist first.' >&2; exit 1; }
 
@@ -49,7 +64,7 @@ status=0
 compose run --rm -T playwright || status=$?
 
 case "$status" in
-0) echo 'E2E-UPGRADE: every update path passed.' ;;
+0) echo "E2E-UPGRADE: every update path passed ($LABEL)." ;;
 *) echo "E2E-UPGRADE: failed (Playwright exit status $status). See the output above." >&2 ;;
 esac
 exit "$status"

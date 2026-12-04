@@ -3,8 +3,9 @@
  * `make e2e-upgrade`: the 2.0.0 package the tests install over 1.6.0. Run once by run.sh with `wp eval-file`.
  *
  * Takes the zip of `make dist` (/build) and writes a copy to uploads/wpun-upgrade/, where the web server serves it, with
- * the Version header raised to 2.0.0: the repository's header still says 1.6.0 until the release, and an update has to
- * look newer. Only the copy changes. Nothing in the repository does.
+ * the Version header raised to UPGRADE_TO: 2.0.0, or 3.0.0 for `make e2e-upgrade-ms`, which updates the real 2.0.0. The
+ * repository's header keeps its old version until the release, and an update has to look newer. Only the copy changes.
+ * Nothing in the repository does.
  *
  * @package wp-updates-notifier
  */
@@ -34,10 +35,11 @@ $wpun_main = $wpun_zip->getFromName( 'wp-updates-notifier/wp-updates-notifier.ph
 if ( false === $wpun_main ) {
 	WP_CLI::error( 'The zip has no wp-updates-notifier/wp-updates-notifier.php.' );
 }
-$wpun_bumped = preg_replace( '/^( \* Version:\s+)\S+/m', '${1}2.0.0', $wpun_main, 1, $wpun_count );
+$wpun_to     = getenv( 'UPGRADE_TO' ) ? (string) getenv( 'UPGRADE_TO' ) : '2.0.0';
+$wpun_bumped = preg_replace( '/^( \* Version:\s+)\S+/m', '${1}' . $wpun_to, $wpun_main, 1, $wpun_count );
 if ( 1 !== $wpun_count ) {
 	WP_CLI::error( 'No Version header to raise.' );
 }
 $wpun_zip->addFromString( 'wp-updates-notifier/wp-updates-notifier.php', $wpun_bumped );
 $wpun_zip->close();
-echo 'package ' . basename( $wpun_zips[0] ) . ' as 2.0.0';
+echo 'package ' . basename( $wpun_zips[0] ) . ' as ' . $wpun_to;
