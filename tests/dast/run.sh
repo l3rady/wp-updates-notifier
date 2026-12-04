@@ -7,7 +7,10 @@
 # volumes included, when the script ends, whatever the outcome. Reports go to security-reports/ (zap-report.html,
 # zap.sarif, and zap-report-full.json with each alert's request and response).
 #
-# One run per checkout (tests/lib/suite.sh): a second one fails at once.
+# DAST_MULTISITE=1 (`make dast-ms`) scans the network admin of a multisite with the plugin network-activated instead
+# (tests/dast/compose.multisite.yml), as the project wpun-dast-ms.
+#
+# One run per checkout (tests/lib/suite.sh), make dast and make dast-ms together: a second one fails at once.
 #
 # Run from the repository root, by the Makefile. DAST_KEEP=1 leaves the site up afterwards (the script prints the
 # `docker compose down -v` command that removes it). COMPOSE_EXTRA adds compose options (tests only).
@@ -17,16 +20,26 @@ set -eu
 # shellcheck source=tests/lib/suite.sh
 . tests/lib/suite.sh
 
+PROJECT=wpun-dast
+LABEL='make dast'
+FILES='-f tests/dast/compose.yml'
+if [ -n "${DAST_MULTISITE:-}" ]; then
+	PROJECT=wpun-dast-ms
+	LABEL='make dast-ms'
+	FILES="$FILES -f tests/dast/compose.multisite.yml"
+fi
+
 compose() {
-	# shellcheck disable=SC2086 -- COMPOSE_EXTRA is a list of options.
-	docker compose --progress quiet -p "$SUITE_PROJECT" -f tests/dast/compose.yml ${COMPOSE_EXTRA:-} "$@"
+	# FILES and COMPOSE_EXTRA are lists of options, so they must be split.
+	# shellcheck disable=SC2086
+	docker compose --progress quiet -p "$SUITE_PROJECT" $FILES ${COMPOSE_EXTRA:-} "$@"
 }
 
 teardown() {
 	compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 }
-SUITE_FILES='-f tests/dast/compose.yml'
-suite_start dast 'make dast' wpun-dast "${DAST_KEEP:-}"
+SUITE_FILES="$FILES"
+suite_start dast "$LABEL" "$PROJECT" "${DAST_KEEP:-}"
 
 mkdir -p security-reports
 rm -f security-reports/zap-report.html security-reports/zap.sarif.json security-reports/zap-report-full.json

@@ -1,0 +1,17 @@
+# Added to compose.yml by `make dast-ms` (run.sh, DAST_MULTISITE=1): the same throwaway site as a subdirectory multisite
+# with the plugin network-activated, scanned in the network admin. Paths are relative to compose.yml.
+# Its own compose project (wpun-dast-ms plus the checkout token). It shares the DAST lock and security-reports/ with
+# `make dast`, so the two do not run at the same time in one checkout.
+services:
+  wordpress:
+    volumes:
+      - ../flows/apache-ms.conf:/etc/apache2/sites-available/000-default.conf:ro
+
+  wp-cli:
+    environment:
+      SITE_KIND: network
+
+  zap:
+    environment:
+      WPUN_SETTINGS: network/settings
+      WPUN_PLUGINS: network/plugins
