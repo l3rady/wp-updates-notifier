@@ -211,6 +211,16 @@ jobs:
     risks: [high, medium, low]
     confidences: [high, medium, low]
 
+  # Every alert with the request and response that raised it, so an alert can be checked without a second scan.
+  - type: report
+    parameters:
+      template: traditional-json-plus
+      reportDir: /zap/wrk/reports
+      reportFile: zap-report-full
+      reportTitle: WP Updates Notifier DAST
+    risks: [high, medium, low]
+    confidences: [high, medium, low]
+
   # Last: Medium and High alerts fail the run (exit 1).
   - type: exitStatus
     parameters:

@@ -5,7 +5,7 @@
 # Runs as its own compose project (wpun-dast plus the checkout token, so each worktree has its own) with no published
 # ports and no shared volumes or container names, so a running `make up` site is never touched. The project is removed,
 # volumes included, when the script ends, whatever the outcome. Reports go to security-reports/ (zap-report.html,
-# zap.sarif).
+# zap.sarif, and zap-report-full.json with each alert's request and response).
 #
 # One run per checkout (tests/lib/suite.sh): a second one fails at once.
 #
@@ -29,7 +29,7 @@ SUITE_FILES='-f tests/dast/compose.yml'
 suite_start dast 'make dast' wpun-dast "${DAST_KEEP:-}"
 
 mkdir -p security-reports
-rm -f security-reports/zap-report.html security-reports/zap.sarif.json
+rm -f security-reports/zap-report.html security-reports/zap.sarif.json security-reports/zap-report-full.json
 
 # Start from nothing, in case an earlier run was killed.
 teardown
