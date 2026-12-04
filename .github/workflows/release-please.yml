@@ -43,8 +43,8 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha }}
-      next_version: ${{ steps.release-pr.outputs.next_version }}
-      pr_number: ${{ steps.release-pr.outputs.pr_number }}
+      next_version: ${{ steps.release-pr.outputs.next_version || steps.open-pr.outputs.next_version }}
+      pr_number: ${{ steps.release-pr.outputs.pr_number || steps.open-pr.outputs.pr_number }}
     steps:
       # A short-lived token from the release GitHub App, not GITHUB_TOKEN: pull requests it opens trigger CI (so the
       # required checks run on the Release PR), and commits it makes through the API are signed by GitHub.
@@ -102,6 +102,25 @@ jobs:
             php bin/commit-payload.php "$REPO" "$branch" "$(git rev-parse HEAD)" \
               "chore: set the copyright year for $version" $files \
               | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.url'
+          fi
+
+      # release-please only emits outputs.pr when it creates or edits the Release PR; when the PR is already up to
+      # date (for example on workflow_dispatch or a push that changes nothing in the changelog), look up the open
+      # Release PR so the `next` job still stamps its target version and links it.
+      - name: Read the open Release PR
+        id: open-pr
+        if: ${{ steps.release.outputs.release_created != 'true' && steps.release.outputs.pr == '' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          pr_json="$(gh pr list --repo "$REPO" --state open --base main --label 'autorelease: pending' --limit 5 --json number,headRefName,isCrossRepository)"
+          branch="$(printf '%s' "$pr_json" | jq -r '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release-please--branches--main")))][0].headRefName // empty')"
+          pr_number="$(printf '%s' "$pr_json" | jq -r '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release-please--branches--main")))][0].number // empty')"
+          if [ -n "$branch" ]; then
+            version="$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$branch" --jq '.content' | base64 -d | jq -r '."."')"
+            printf 'next_version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+            printf 'pr_number=%s\n' "$pr_number" >> "$GITHUB_OUTPUT"
           fi
 
   # release-please makes a draft release and no tag (draft: true in
