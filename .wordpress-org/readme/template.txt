@@ -29,7 +29,7 @@ Each new version is reported once, not on every check. Version 2.0.0 is a ground
 * Runs a check on demand with **Check for updates and notify now**.
 * Hides the WordPress update notice from users who cannot update WordPress.
 * Takes its channels and settings from code if you like: `wp-config.php` constants, environment variables or your own configuration source, so a fleet of sites can share one setup.
-* Comes in 11 languages besides English: Chinese (Simplified), Dutch, French, German, Hebrew, Italian, Japanese, Polish, Portuguese (Brazil), Russian and Spanish.
+* Comes in 30 languages besides English: Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Norwegian (Bokmål), Polish, Portuguese (Brazil), Portuguese (Portugal), Romanian, Russian, Spanish (Mexico), Spanish (Spain), Swedish, Thai, Turkish, Ukrainian and Vietnamese.
 
 = Built for developers =
 

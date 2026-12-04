@@ -38,7 +38,26 @@ ja|nplurals=1; plural=0;
 ru_RU|nplurals=3; plural=(n % 10 == 1 && n % 100 != 11) ? 0 : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 1 : 2);
 pl_PL|nplurals=3; plural=(n == 1) ? 0 : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 1 : 2);
 zh_CN|nplurals=1; plural=0;
-he_IL|nplurals=2; plural=n != 1;'
+he_IL|nplurals=2; plural=n != 1;
+es_MX|nplurals=2; plural=n != 1;
+pt_PT|nplurals=2; plural=n != 1;
+uk|nplurals=3; plural=(n % 10 == 1 && n % 100 != 11) ? 0 : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 1 : 2);
+tr_TR|nplurals=2; plural=n > 1;
+sv_SE|nplurals=2; plural=n != 1;
+da_DK|nplurals=2; plural=n != 1;
+nb_NO|nplurals=2; plural=n != 1;
+fi|nplurals=2; plural=n != 1;
+cs_CZ|nplurals=3; plural=(n == 1) ? 0 : ((n >= 2 && n <= 4) ? 1 : 2);
+hu_HU|nplurals=2; plural=n != 1;
+ro_RO|nplurals=3; plural=(n == 1) ? 0 : ((n == 0 || n % 100 >= 2 && n % 100 <= 19) ? 1 : 2);
+el|nplurals=2; plural=n != 1;
+ko_KR|nplurals=1; plural=0;
+zh_TW|nplurals=1; plural=0;
+id_ID|nplurals=2; plural=n > 1;
+vi|nplurals=1; plural=0;
+th|nplurals=1; plural=0;
+hi_IN|nplurals=2; plural=n != 1;
+ar|nplurals=6; plural=(n == 0) ? 0 : ((n == 1) ? 1 : ((n == 2) ? 2 : ((n % 100 >= 3 && n % 100 <= 10) ? 3 : ((n % 100 >= 11 && n % 100 <= 99) ? 4 : 5))));'
 
 HOME="${TMPDIR:-/tmp}"
 export HOME
