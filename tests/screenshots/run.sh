@@ -43,7 +43,8 @@ export HOST_UID HOST_GID
 # Start from nothing (and so with an empty Mailpit), in case an earlier run was killed.
 teardown
 
-compose up -d --build db mailpit wordpress
+# --wait: WP-CLI must not start before the WordPress container has copied core into the shared volume and is healthy.
+compose up -d --wait --build db mailpit wordpress
 compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-site-setup
 compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-shots-seed
 
@@ -69,7 +70,7 @@ fi
 if [ "$status" -eq 0 ]; then
 	teardown
 	FILES="$FILES -f tests/screenshots/compose.multisite.yml"
-	compose up -d --build db mailpit wordpress
+	compose up -d --wait --build db mailpit wordpress
 	compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-site-setup
 	compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-shots-seed-network
 	compose run --rm -T wp-cli cron event run sc_wpun_update_check
