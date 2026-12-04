@@ -22,7 +22,7 @@ full reference is `docs/contributing/translations.md`, section "Changing a strin
    - fill every `msgstr[n]` of a plural entry (the plural forms per locale are in `bin/translations.sh`);
    - read the `#.` translators comment and the `msgctxt` before translating.
 
-   `make translations-todo` lists what is still empty or fuzzy. To fill the same entry in eleven files, edit
+   `make translations-todo` lists what is still empty or fuzzy. To fill the same entry across the files, edit
    each `msgstr` under its exact `msgid`; don't touch the `msgid` lines.
 4. `make translations`. It builds `languages/*.l10n.php` from the PO files. Never edit a `.l10n.php` file by
    hand: the check compares it byte for byte with a fresh build. Its `header field 'Last-Translator' missing`

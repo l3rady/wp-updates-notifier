@@ -4,7 +4,7 @@ The plugin ships its own translations, so a site gets them without waiting for a
 
 ## Locales
 
-de_DE, fr_FR, es_ES, it_IT, nl_NL, pt_BR, ja, ru_RU, pl_PL, zh_CN and he_IL (Hebrew, which also exercises right-to-left layouts).
+de_DE, fr_FR, es_ES, it_IT, nl_NL, pt_BR, ja, ru_RU, pl_PL, zh_CN, he_IL, es_MX, pt_PT, uk, tr_TR, sv_SE, da_DK, nb_NO, fi, cs_CZ, hu_HU, ro_RO, el, ko_KR, zh_TW, id_ID, vi, th, hi_IN and ar (Hebrew and Arabic also exercise right-to-left layouts).
 
 The list, with the plural forms of each locale (the values translate.wordpress.org uses), is in one place: the `locales` variable at the top of [`bin/translations.sh`](https://github.com/l3rady/wp-updates-notifier/blob/main/bin/translations.sh). To add a locale, add a line there, run `make translations-edit`, translate the file, then run `make translations`.
 
