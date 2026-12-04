@@ -57,7 +57,7 @@ defined( 'SC_WPUN_FILE' ) || define( 'SC_WPUN_FILE', __FILE__ );
  * Release-please keeps it in step with the header; bin/check-headers.sh fails if they differ.
  */
 /* x-release-please-start-version */
-defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '2.0.0' );
+defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '2.0.0' ); // coverage-ignore -- Runs when the file loads, before coverage starts.
 /* x-release-please-end */
 
 /*
@@ -65,7 +65,7 @@ defined( 'SC_WPUN_VERSION' ) || define( 'SC_WPUN_VERSION', '2.0.0' );
  * Semver: a minor release adds API, a major release removes or changes some. Add-ons check
  * it with sc_wpun_api_satisfies().
  */
-defined( 'SC_WPUN_API_VERSION' ) || define( 'SC_WPUN_API_VERSION', '1.1.0' );
+defined( 'SC_WPUN_API_VERSION' ) || define( 'SC_WPUN_API_VERSION', '1.1.0' ); // coverage-ignore -- Runs when the file loads, before coverage starts.
 
 require_once __DIR__ . '/includes/class-autoloader.php';
 \WPUN\Autoloader::register();
