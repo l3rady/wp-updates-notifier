@@ -403,6 +403,7 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 		$this->assertSame( 'email', $query['id'] ?? null );
 		$this->assertSame( 'channels', $query['tab'] ?? null );
 
+		$this->assertStringContainsString( '>Delete</a></span></div>', $html );
 		$this->assertStringContainsString( '</span></div>', $html );
 		$this->assertSame( substr_count( $html, '<div class="row-actions">' ), substr_count( $html, '</span></div>' ) );
 	}
@@ -418,6 +419,7 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 
 		$this->assertSame( 1, $token->length );
 		$this->assertSame( 1, wp_verify_nonce( $token->item( 0 )->getAttribute( 'value' ), Channels_Tab::DELETE_ACTION . '_second' ) );
+		$this->assertSame( 'Delete', trim( $this->tab()->query( '//div[contains(@class,"sc-wpun-confirm-delete")]//button[@type="submit"]' )->item( 0 )->textContent ) );
 	}
 
 	/**
@@ -1181,5 +1183,114 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 		restore_current_blog();
 
 		$this->assertSame( 'Only here', sc_wpun()->notices()->take()['message'] );
+	}
+
+	/**
+	 * A notice with no site, or for another site, is not given, and only the second is left in place for that site.
+	 */
+	public function test_a_notice_of_no_site_or_another_site_is_not_given() {
+		$user = get_current_user_id();
+		$key  = \WPUN\Admin\Notices::META_KEY;
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'No site',
+				'time'    => time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Elsewhere',
+				'site'    => get_current_blog_id() + 100,
+				'time'    => time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+		$this->assertNotEmpty( get_user_meta( $user, $key, true ), 'It stays for the site it belongs to.' );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'No time',
+				'site'    => get_current_blog_id(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Time as text',
+				'site'    => get_current_blog_id(),
+				'time'    => (string) time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'site' => get_current_blog_id(),
+				'time' => time(),
+			)
+		);
+		$this->assertSame(
+			array(
+				'success' => false,
+				'message' => '',
+			),
+			sc_wpun()->notices()->take()
+		);
+	}
+
+	/**
+	 * A notice is still given until it is five minutes old.
+	 */
+	public function test_a_notice_is_fresh_for_five_minutes() {
+		$user   = get_current_user_id();
+		$key    = \WPUN\Admin\Notices::META_KEY;
+		$before = time();
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Old enough',
+				'site'    => get_current_blog_id(),
+				'time'    => $before - 5 * MINUTE_IN_SECONDS,
+			)
+		);
+		$notice = sc_wpun()->notices()->take();
+
+		if ( time() === $before ) {
+			$this->assertSame( 'Old enough', $notice['message'] );
+		} else {
+			$this->assertNull( $notice );
+		}
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Too old',
+				'site'    => get_current_blog_id(),
+				'time'    => time() - 5 * MINUTE_IN_SECONDS - 5,
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
 	}
 }

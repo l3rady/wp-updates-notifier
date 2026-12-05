@@ -368,6 +368,22 @@ class Test_Form_Parts extends WPUN_Test_Case {
 
 		$put(
 			array(
+				'time'   => time() - 10,
+				'form'   => 'f',
+				'errors' => array( 'x' => 'Bad' ),
+			)
+		);
+		$this->assertSame(
+			array(
+				'values' => array(),
+				'errors' => array( 'x' => 'Bad' ),
+			),
+			Form_Parts::round_trip( $key, 'f', false ),
+			'Without values it is still whole.'
+		);
+
+		$put(
+			array(
 				'time'   => time() - 301,
 				'form'   => 'f',
 				'values' => array(),
@@ -480,5 +496,28 @@ class Test_Form_Parts extends WPUN_Test_Case {
 				)
 			)
 		);
+	}
+
+	/**
+	 * A frame is closed with its fieldset, and inside its details element when it was collapsed; a group without a label has an empty title.
+	 */
+	public function test_frames_are_closed_and_may_have_no_label() {
+		$this->assertSame( '</fieldset>', Form_Parts::frame_close( false ) );
+		$this->assertSame( '</fieldset></details>', Form_Parts::frame_close( true ) );
+
+		$html = Form_Parts::field_group_frames( 'p_', array( 'g' => array() ), array( 'g' => array( 'x' => '<tr></tr>' ) ), array() );
+
+		$this->assertStringContainsString( '<legend><h3></h3></legend>', $html );
+	}
+
+	/**
+	 * Only an enum draws the label of an option for a value; any list of texts, even an empty one, is joined.
+	 */
+	public function test_a_value_has_the_label_of_its_option_only_for_an_enum() {
+		$options = array( 'a' => 'Label A' );
+
+		$this->assertSame( 'a', Form_Parts::value_text( 'a', array( 'type' => 'text', 'options' => $options ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( 'Label A', Form_Parts::value_text( 'a', array( 'type' => 'enum', 'options' => $options ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( '', Form_Parts::join_texts( array(), 'or' ) );
 	}
 }

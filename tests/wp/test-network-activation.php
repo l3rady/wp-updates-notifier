@@ -394,4 +394,46 @@ class Test_Network_Activation extends WPUN_Test_Case {
 
 		$this->assertTrue( get_plugin_data( SC_WPUN_FILE, false, false )['Network'] );
 	}
+
+	/**
+	 * The notice class on its own, for a user who cannot and a user who can network-activate.
+	 */
+	public function test_the_notice_markup_and_the_site_health_test() {
+		$notice  = new WPUN\Admin\Network_Activation_Notice();
+		$message = 'WP Updates Notifier now runs for the whole network, and only when it is network-activated. Until it is, it sends no notifications for this site or any other.';
+		$this->assertSame( $message, $notice->message() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( '', $this->render( array( $notice, 'render' ) ) );
+		$this->assertSame( '', $notice->site_health_result()['actions'] );
+
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		} else {
+			wp_get_current_user()->add_cap( 'manage_network_plugins' );
+		}
+		$url   = network_admin_url( 'plugins.php' );
+		$xpath = $this->dom( $this->render( array( $notice, 'render' ) ) );
+
+		$this->assertSame( 1, $xpath->query( '//div[@class="notice notice-warning sc-wpun-network-notice"]' )->length );
+		$this->assertSame( 'WP Updates Notifier is not network-activated', trim( $xpath->query( '//div/p[1]/strong' )->item( 0 )->textContent ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$this->assertSame( $message, trim( $xpath->query( '//div/p[2]' )->item( 0 )->textContent ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$link = $xpath->query( '//div/p[3]/a' );
+		$this->assertSame( 'Go to the network plugins', trim( $link->item( 0 )->textContent ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$this->assertSame( $url, $link->item( 0 )->getAttribute( 'href' ) );
+
+		$tests = $notice->add_site_health_test( array( 'direct' => array() ) );
+		$this->assertSame( 'WP Updates Notifier is not network-activated', $tests['direct']['sc_wpun_network']['label'] );
+		$this->assertSame( array( $notice, 'site_health_result' ), $tests['direct']['sc_wpun_network']['test'] );
+		$this->assertSame( 'not a list', $notice->add_site_health_test( 'not a list' ) );
+
+		$result = $notice->site_health_result();
+		$this->assertSame( 'critical', $result['status'] );
+		$this->assertSame( 'sc_wpun_network', $result['test'] );
+		$this->assertSame( 'WP Updates Notifier is not network-activated', $result['label'] );
+		$this->assertSame( '<p>' . $message . '</p>', $result['description'] );
+		$this->assertSame( '<p><a href="' . esc_url( $url ) . '">Go to the network plugins</a></p>', $result['actions'] );
+	}
 }

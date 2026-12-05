@@ -1459,4 +1459,23 @@ class Test_Field_Types extends WPUN_Test_Case {
 			)
 		);
 	}
+
+	/**
+	 * A list of choices skips a value that is not text or a number, and the text and URL controls are enabled by default.
+	 */
+	public function test_nested_values_and_the_default_state_of_text_and_url() {
+		$field = array(
+			'type'    => 'enum',
+			'display' => 'select',
+			'options' => array(
+				'a' => 'A',
+				'b' => 'B',
+			),
+		);
+
+		$this->assertStringContainsString( '<option value="a" selected="selected">A</option>', Field_Renderer::enum( $field, 'n', 'i', array( 'a', array( 'b' ) ) ) );
+		$this->assertStringNotContainsString( 'selected="selected">B', Field_Renderer::enum( $field, 'n', 'i', array( 'a', array( 'b' ) ) ) );
+		$this->assertSame( '<input type="text" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::text( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="url" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::url( array(), 'n', 'i', 'v' ) );
+	}
 }

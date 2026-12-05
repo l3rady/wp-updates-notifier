@@ -36,7 +36,7 @@
             "\\$network = array_keys\\( \\(array\\) get_site_option\\(.*",
             "\\$active  = array_merge\\( \\$active, array_filter\\( \\$network, 'is_string' \\) \\);",
             // Only reached for a setting that has no message of its own; the plugin's five settings all have one.
-            "\\$fallback = sprintf\\( __\\( 'Choose a value for %s\\.'.*",
+            "\\$fallback\\s+= sprintf\\( __\\( 'Choose a value for %s\\.'.*",
             // The id that decides which developer notice was shown already; it only changes how often one is repeated.
             "\\$id\\s+= md5\\(.*",
             "self::\\$warned\\[ \\$id \\] = true;",
@@ -116,7 +116,43 @@
                 ".*\\(string\\) array_pop\\( \\$parts \\).*",
                 // preg_replace() returns null only on a PCRE error, which a pattern without the u flag cannot cause.
                 ".*trim\\( \\(string\\) preg_replace\\( '/\\[\\\\x00-.*",
-                ".*createFromFormat\\( '!' \\. \\$format, \\(string\\) preg_replace.*"
+                ".*createFromFormat\\( '!' \\. \\$format, \\(string\\) preg_replace.*",
+                // A parameter of type string, an array key or a text function takes a number as text; the file does not declare strict types.
+                ".*\\$instance = \\$this->store->get\\( \\(string\\) \\$id \\);.*",
+                ".*\\$this->state->get\\(\\)\\['channels'\\]\\[ \\(string\\) \\$id \\] \\?\\? array\\(\\).*",
+                ".*esc_attr\\( \\(string\\) \\$class \\).*",
+                "\\s*\\$(name|id)\\s+= \\(string\\) \\$(name|id);",
+                ".*strpos\\( \\(string\\) \\$key, .*",
+                ".*substr\\( \\(string\\) \\$key, .*",
+                ".*preg_replace\\( '/\\[\\^A-Za-z0-9_-\\]/', '_', \\(string\\) \\$panel_id \\).*",
+                // preg_replace() returns null only on a PCRE error, which this pattern cannot cause, and trim() takes null as text.
+                ".*return trim\\( \\(string\\) preg_replace\\( '/_\\+/', '_', \\$text \\), '_' \\);.*",
+                ".*substr\\( \\(string\\) current_action\\(\\), .*",
+                ".*\\$this->render_group\\( \\(string\\) \\$id, .*",
+                ".*Form_Parts::field_row\\( \\(string\\) \\$name, .*",
+                ".*call_user_func\\( \\$anchor, \\(string\\) \\$key \\).*",
+                ".*\\$buckets\\[ \\(string\\) \\$key \\] \\?\\? array\\(\\).*",
+                ".*\\? \\(string\\) \\$group\\['label'\\] : ''.*",
+                ".*Field_Types::label\\( \\(string\\) \\$other, .*",
+                ".*\\$errors\\[ \\(string\\) \\$key \\] = \\$message;.*",
+                // The text functions that draw a value take a number as text.
+                ".*\\$options\\[ \\(string\\) \\$key \\] = is_scalar\\( \\$label \\) \\? \\(string\\) \\$label : \\(string\\) \\$key;.*",
+                ".*\\$html\\s+= is_scalar\\( \\$drawn \\) \\? \\(string\\) \\$drawn : '';.*",
+                ".*esc_attr\\( is_scalar\\( \\$value \\) \\? \\(string\\) \\$value : '' \\).*",
+                ".*esc_textarea\\( is_scalar\\( \\$value \\) \\? \\(string\\) \\$value : '' \\).*",
+                // The key is an integer when it is a number, esc_html() takes a label as text, and the string return of a function takes false as text.
+                ".*\\$settings\\[ \\(string\\) \\$name \\] = \\$schema\\['default'\\];.*",
+                ".*esc_html\\( \\(string\\) \\$(label|enabled)_schema\\['label'\\] \\).*",
+                ".*\\$class = sanitize_html_class\\( \\(string\\) \\$key \\);.*",
+                ".*return \\(string\\) ob_get_clean\\(\\);.*",
+                ".*\\$label\\s+= null === \\$instance \\? \\(string\\) \\$id : .*",
+                // The icon was checked to be text, and a number is the same array key as its text.
+                ".*esc_attr\\( \\(string\\) \\$icon \\).*",
+                ".*preg_replace\\( '/\\[\\^A-Za-z0-9_-\\]/', '_', \\(string\\) \\$key \\);.*",
+                // A type that is a number is the same array key as its text, and esc_attr() takes it as text.
+                ".*data-type=.<\\?php echo esc_attr\\( \\(string\\) \\$type \\); \\?>.*",
+                // preg_replace() returns null only on a PCRE error, which this pattern cannot cause, and sanitize_key() takes null as text.
+                ".*\\$text = \\(string\\) preg_replace\\( '/\\\\s\\+/', '-', strtolower\\( \\$text \\) \\);.*"
             ]
         },
         "FalseValue": {
@@ -131,7 +167,9 @@
                 // The value of an enum is validated before this, and 0, 1 and 2 are not options; core has no legacy form.
                 ".*notify_key\\( 'notify_(core|plugins|themes)', \\$(core|plugins|themes)->get_value\\(\\).*, false \\).*",
                 // Whether the header of a plugin is translated is not visible when no plugin ships a translation.
-                ".*get_plugin_data\\( WP_PLUGIN_DIR .*, false, false \\).*"
+                ".*get_plugin_data\\( WP_PLUGIN_DIR .*, false, false \\).*",
+                // Every caller of common() gives the fourth argument.
+                ".*private static function common\\( bool \\$disabled, string \\$described_by, string \\$error, bool \\$required = false \\).*"
             ]
         },
         "CastBool": {
@@ -146,7 +184,11 @@
             "ignoreSourceCodeByRegex": [
                 ".*\\$channels\\[ \\$id \\]\\['retry_at'\\] \\?\\? 0 \\) > time\\(\\).*",
                 // Half an interval is cut to whole seconds, and -0.5 and 0.5 both become 0.
-                ".*Frequencies::all\\(\\)\\[ \\$frequency \\]\\['interval'\\] \\?\\? 0.*"
+                ".*Frequencies::all\\(\\)\\[ \\$frequency \\]\\['interval'\\] \\?\\? 0.*",
+                // Both instances of a delete have the same label, so the stored one reads the same as the effective one.
+                "\\s*\\$instance = \\$changeable\\[0\\];",
+                // The plugins list table always builds in the admin, so the fall back of four columns is never reached.
+                ".*\\$table->get_column_count\\(\\) \\) : 4;.*"
             ]
         },
         "DecrementInteger": {
@@ -159,7 +201,13 @@
                 // On PHP 8.2 and later getLastErrors() is false when the time was read without a warning, so the counts are read only on older PHP.
                 ".*false === \\$errors \\|\\| \\( 0 === \\$errors\\['warning_count'\\].*",
                 // The lengths of a snooze are positive, so -1 is never one of them.
-                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
+                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*",
+                // The id of a site is never 0 or -1, so the default of a missing site is never equal to it.
+                ".*\\( \\$stored\\['site'\\] \\?\\? 0 \\) !== get_current_blog_id\\(\\).*",
+                // The plugins list table always builds in the admin, so the fall back of four columns is never reached.
+                ".*\\$table->get_column_count\\(\\) \\) : 4;.*",
+                // A union keeps the tabs that are already in the list where they are.
+                ".*\\$defaults = array_slice\\( \\$defaults, 0, 3, true \\) \\+ .*"
             ]
         },
         "UnwrapArrayUnique": {
@@ -178,7 +226,9 @@
                 ".*self::\\$warned\\[ \\$key \\] = true;.*",
                 ".*\\$seen\\[ \\$instance->get_id\\(\\) \\] = true;.*",
                 // array_diff_key() reads the keys of the muted items, not the values.
-                ".*\\$muted\\[ \\(string\\) \\$row\\['type'\\] \\]\\[ \\(string\\) \\$row\\['key'\\] \\] = true;.*"
+                ".*\\$muted\\[ \\(string\\) \\$row\\['type'\\] \\]\\[ \\(string\\) \\$row\\['key'\\] \\] = true;.*",
+                // wp_kses() allows an attribute that is listed with a value that is not a list, whether true or false.
+                "\\s*'(a|span)'\\s+=> array\\( '(href|class)' => true \\),"
             ]
         },
         "CastInt": {
@@ -195,7 +245,9 @@
                 ".*snooze_durations\\(\\)\\[ \\(int\\) \\$length \\] \\).*",
                 ".*\\$snooze = \\(string\\) wp_date\\( 'Y-m-d.*",
                 // A match of the pattern is a plain number, which is the same key as its integer, and adds the same.
-                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
+                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*",
+                // column_count() already returns an integer.
+                ".*\\(int\\) \\$this->column_count\\(\\),.*"
             ]
         },
         "Break_": {
@@ -224,7 +276,9 @@
                 "\\$address = trim\\( sanitize_text_field\\(.*",
                 "\\$address = sanitize_email\\( trim\\( \\$address \\) \\);",
                 // filter_var() with FILTER_VALIDATE_INT accepts the spaces around a number.
-                ".*filter_var\\( trim\\(.*"
+                ".*filter_var\\( trim\\(.*",
+                // The description of a routing field is never empty, and the note does not end in a space.
+                ".*\\$schema\\['description'\\] = trim\\( \\(.*"
             ]
         },
         "MethodCallRemoval": {
@@ -242,12 +296,18 @@
             "ignoreSourceCodeByRegex": [
                 "\\$checked\\['(plugin|theme)'\\] = array_map\\( 'strval', array_keys\\( \\$pending \\) \\);",
                 // The closure that follows takes a number as text.
-                "\\s*array_map\\( 'strval', \\$fallback \\),"
+                "\\s*array_map\\( 'strval', \\$fallback \\),",
+                // A field name that is a number is the same array key as its text.
+                ".*field_group_frames\\( \\$dom_id \\. '_group_', .*array_map\\( 'strval', array_keys\\( \\$errors \\) \\).*"
             ]
         },
         "CastArray": {
             // The condition of a field was checked to be an array before it was listed.
-            "ignoreSourceCodeByRegex": [".*controlling_value\\( \\(string\\) \\$other, \\(array\\) \\$fields\\[ \\$other \\], .*"]
+            "ignoreSourceCodeByRegex": [
+                ".*controlling_value\\( \\(string\\) \\$other, \\(array\\) \\$fields\\[ \\$other \\], .*",
+                // The schema of the other field is a list: the condition was read from it.
+                ".*\\$other_schema = \\(array\\) \\$fields\\[ \\$other \\];.*"
+            ]
         },
         "ArrayItemRemoval": {
             "ignoreSourceCodeByRegex": [
@@ -278,7 +338,15 @@
                 // Every caller of link_url() gives the name and the value of the extra argument together, or neither.
                 ".*if \\( '' !== \\$arg && '' !== \\$value \\) \\{.*",
                 // A prefilled form has a link, and a link to a muted item has no option to select.
-                ".*selected\\( null !== \\$linked && null !== \\$prefill && .*"
+                ".*selected\\( null !== \\$linked && null !== \\$prefill && .*",
+                // The label of a head field is always set, and is text or null, so both tests agree.
+                ".*\\$label\\s+= isset\\( \\$head\\['label'\\] \\) && is_string.*",
+                // Every routing field has a text description, so isset() and is_string() agree.
+                ".*\\$schema\\['description'\\] = trim\\( \\( isset.*",
+                // A WP_Error with data that is not a list has no field, and isset() on it is false too.
+                ".*\\$field\\s+= is_array\\( \\$data \\) && isset\\( \\$data\\['field'\\] \\).*",
+                // A slug that is not text is refused by the comparison with sanitize_key() that follows; a tab that is not shown is covered by a test.
+                ".*if \\( is_string\\( \\$slug \\) && '' !== \\$slug && sanitize_key.*"
             ]
         },
         "Identical": {
@@ -311,6 +379,31 @@
                 ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
             ]
         },
+        "UnwrapStrToLower": {
+            "ignoreSourceCodeByRegex": [
+                // sanitize_key() lower-cases the text on the next line.
+                ".*\\$text = \\(string\\) preg_replace\\( '/\\\\s\\+/', '-', strtolower\\( \\$text \\) \\);.*"
+            ]
+        },
+        "AssignCoalesce": {
+            "ignoreSourceCodeByRegex": [
+                // The key is not set by the checks before it: they key every error by its field.
+                ".*\\$errors\\[''\\] \\?\\?= __\\( 'The settings are not valid\\.'.*"
+            ]
+        },
+        "UnwrapArraySlice": {
+            "ignoreSourceCodeByRegex": [
+                // The tabs that are already in the list keep their place in a union.
+                ".*\\$defaults = array_slice\\( \\$defaults, 0, 3, true \\) \\+ .*"
+            ]
+        },
+        "Assignment": {
+            "ignoreSourceCodeByRegex": [
+                // The text is empty at this point, so = and .= give the same.
+                ".*\\$html \\.= '<input type=.hidden. name=.' \\. esc_attr\\( \\$name \\) \\. '. value=..' \\. \\$disable.*",
+                ".*\\$html \\.= '<details class=.sc-wpun-field-group-details'.*"
+            ]
+        },
         "SharedCaseRemoval": {
             // PHP's version_compare() reads = as ==, so the case for = and for no operator can be the default.
             "ignore": ["WPUN\\Version_Constraint::expand"]
@@ -339,7 +432,9 @@
                 // None of the five settings is required, so there is no marker to add.
                 "\\$title = \\( isset.*",
                 // The ! only clears the fields the format does not read, and every format reads them all but the microseconds.
-                ".*createFromFormat\\( '!' \\. \\$format, .*"
+                ".*createFromFormat\\( '!' \\. \\$format, .*",
+                // A key of another group that starts with this id gives a key that no field has, so no error is shown for it.
+                ".*if \\( 0 === strpos\\( \\(string\\) \\$key, \\$id \\. '/' \\) \\) \\{.*"
             ]
         }
     },

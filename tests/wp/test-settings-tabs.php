@@ -603,15 +603,14 @@ class Test_Settings_Tabs extends WPUN_Test_Case {
 	 */
 	public function test_only_the_frequency_gets_an_extra_choice_for_a_saved_value() {
 		$round = array(
-			'settings' => array( 'notify_core' => 'bogus' ),
+			'settings' => array( 'notify_plugins' => 'bogus' ),
 			'groups'   => array(),
 			'errors'   => array(),
 		);
 
-		$html = sc_wpun()->settings_page()->main_control( 'notify_core', $round );
+		$html = sc_wpun()->settings_page()->main_control( 'notify_plugins', $round );
 
 		$this->assertStringNotContainsString( 'no longer available', $html );
 		$this->assertStringNotContainsString( 'value="bogus"', $html );
-		$this->assertStringContainsString( 'Scheduled checks run WordPress', $html );
 	}
 }

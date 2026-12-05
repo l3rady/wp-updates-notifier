@@ -333,6 +333,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 		$this->assertStringContainsString( 'Sends the notification to one or more email addresses.', $this->text( $xpath, '//li[@data-type="email"]' ) );
 		$this->assertSame( 1, $xpath->query( '//a[contains(@class,"button")][text()="Cancel"]' )->length );
 		$this->assertSame( 0, $xpath->query( '//table' )->length, 'Only the picker is drawn.' );
+		$this->assertSame( 'Choose where the update notifications are to be sent.', $this->text( $xpath, '//div[@class="sc-wpun-module-picker"]/p' ) );
 	}
 
 	/**
@@ -2082,7 +2083,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 	 * A setting from outside is validated with the value in effect, as the form does not submit it.
 	 */
 	public function test_an_outside_setting_is_validated_with_its_value_in_effect() {
-		$this->store_fixture( 'fixture', array( 'name' => 'Stored name' ), true );
+		$this->store_fixture( 'fixture', array( 'name' => '' ), true );
 		$this->add_source( array( 'SC_WPUN_CHANNEL_FIXTURE__NAME' => 'Outside name' ) );
 		$this->post_fixture( array( 'label' => 'Renamed' ), 'edit', 'fixture' );
 		unset( $_POST['settings']['name'] );
@@ -2090,7 +2091,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 		$this->assertStringNotContainsString( 'action=edit', (string) sc_wpun()->channel_form()->process_save() );
 		$this->assertSame( array(), $this->remembered() );
 		$this->assertSame( 'Renamed', $this->raw( 'fixture' )['label'] );
-		$this->assertSame( 'Stored name', $this->raw( 'fixture' )['settings']['name'] );
+		$this->assertSame( '', $this->raw( 'fixture' )['settings']['name'], 'The outside value is not written.' );
 	}
 
 	/**
@@ -2170,6 +2171,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 			)
 		);
 		$this->assertMatchesRegularExpression( '#<input type="checkbox" id="sc_wpun_channel_skip_pending" name="skip_pending" value="1" aria-describedby="sc_wpun_channel_skip_pending-description" checked=\'checked\' /> Don#', $html );
+		$this->assertSame( 1, substr_count( $html, "checked='checked'" ), 'The attribute is returned into the tag, not printed on its own.' );
 	}
 
 	/**
@@ -2189,6 +2191,17 @@ class Test_Channel_Form extends WPUN_Test_Case {
 			2
 		);
 
+		$seen = null;
+		add_filter(
+			'sc_wpun_channel_form_panels',
+			static function ( $panels, $instance ) use ( &$seen ) {
+				$seen = $instance->get_settings();
+
+				return $panels;
+			},
+			10,
+			2
+		);
 		$xpath = $this->page(
 			array(
 				'action' => 'new',
@@ -2196,6 +2209,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 			)
 		);
 		$this->assertSame( 'Default note', $xpath->query( '//input[@name="settings[note]"]' )->item( 0 )->getAttribute( 'value' ) );
+		$this->assertSame( 'Default note', $seen['note'] ?? null, 'The panels of a new channel are drawn from the defaults too.' );
 
 		$this->store_fixture();
 		$xpath = $this->edit_page( 'fixture' );
@@ -2206,10 +2220,19 @@ class Test_Channel_Form extends WPUN_Test_Case {
 	 * A field that cannot be drawn does not stop the fields after it.
 	 */
 	public function test_fields_after_one_that_cannot_be_drawn_are_drawn() {
+		$this->setExpectedIncorrectUsage( 'WPUN\\Field_Types::unknown' );
 		add_filter(
 			'sc_wpun_channel_fields',
 			static function ( $fields, $type ) {
-				return 'fixture' === $type ? array( 'junk' => 'not a schema' ) + $fields : $fields;
+				$first = array(
+					'junk'    => 'not a schema',
+					'mystery' => array(
+						'type'  => 'unregistered_widget_for_form_test',
+						'label' => 'Mystery',
+					),
+				);
+
+				return 'fixture' === $type ? $first + $fields : $fields;
 			},
 			10,
 			2
@@ -2265,5 +2288,17 @@ class Test_Channel_Form extends WPUN_Test_Case {
 		$form     = new Channel_Form( $plugin->channel_store(), $registry, $plugin->dispatcher(), $plugin->state(), $plugin->notices(), $plugin->settings() );
 
 		$this->assertSame( 'There is no such channel.', $form->editable( 'email' ) );
+	}
+
+	/**
+	 * An id that is a number is taken as text, so a new channel does not get it again.
+	 */
+	public function test_a_numeric_id_is_taken() {
+		sc_wpun_channels()->save( new Channel_Instance( '7', 'email', 'Seven', true, array( 'to' => 'a@example.org' ) ) );
+
+		$taken = sc_wpun()->channel_form()->taken_ids();
+
+		$this->assertContains( '7', $taken );
+		$this->assertSame( '7_2', Channel_Form::generate_id( '7', 'email', $taken ) );
 	}
 }
