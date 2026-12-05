@@ -105,6 +105,30 @@ trait WPUN_Environment {
 	}
 
 	/**
+	 * Run a callback and let a PHP deprecation in it fail the test, as PHPUnit here lets it pass.
+	 *
+	 * For code that must not hand PHP a value it has to convert, such as a fractional number text for an int.
+	 *
+	 * @param callable $callback What to run.
+	 * @return mixed What the callback returns.
+	 *
+	 * @throws RuntimeException With the message of the deprecation.
+	 */
+	protected function run_failing_on_deprecation( callable $callback ) {
+		set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_set_error_handler -- Test only.
+			static function ( $level, $message ) {
+				throw new RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test only.
+			},
+			E_DEPRECATED
+		);
+		try {
+			return $callback();
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	/**
 	 * Network settings and the email instance, as a network would store them.
 	 *
 	 * @param array $overrides Settings to override.

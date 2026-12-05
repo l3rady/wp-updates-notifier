@@ -103,4 +103,26 @@ class Test_Email_Legacy extends WPUN_Test_Case {
 		$this->legacy_facade()->sc_wpun_settings_main_field_notify_automatic();
 		$this->assertSame( '', ob_get_clean() );
 	}
+
+	/**
+	 * The legacy message names the site as the context it was built with does.
+	 */
+	public function test_the_legacy_message_names_the_site_of_the_context_it_is_given() {
+		$this->save_settings();
+		sc_wpun_channels()->save( new WPUN\Channel_Instance( 'client', 'email', 'Client', true, array( 'to' => 'client@example.org' ) ) );
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * A name of its own.
+			 *
+			 * @return string
+			 */
+			public function site_name(): string {
+				return 'Context Site';
+			}
+		};
+
+		$this->assertTrue( ( new WPUN\Notifier( sc_wpun_channels(), sc_wpun()->state(), $context ) )->send_legacy_message( 'Hello' ) );
+
+		$this->assertSame( 'WP Updates Notifier: updates available for Context Site', $this->sent_mail()->subject );
+	}
 }

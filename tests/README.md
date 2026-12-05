@@ -36,6 +36,8 @@ are loaded by `tests/bootstrap.php`. Every helper is `protected`. The tests for 
 - `remove_dir( string $dir )` deletes a fixture directory and the files in it.
 - `require_multisite()` and `require_single_site()` skip the test on the wrong kind of site.
 - `save_network_settings( array $overrides = [] )` stores network settings and the email instance.
+- `run_failing_on_deprecation( callable $callback )` runs the callback and returns what it returns. A PHP
+  deprecation inside it throws, which PHPUnit here does not do. For code that must not make PHP convert a value.
 
 ## Checks (`WPUN_Checks`)
 

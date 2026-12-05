@@ -280,6 +280,24 @@ class Test_Harness extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A deprecation inside the callback throws, the result comes back, and the error handler is put back.
+	 */
+	public function test_run_failing_on_deprecation_throws_on_a_deprecation_only() {
+		$this->assertSame( 'ok', $this->run_failing_on_deprecation( static fn() => 'ok' ) );
+
+		try {
+			$this->run_failing_on_deprecation( static fn() => strlen( null ) ); // phpcs:ignore PHPCompatibility -- The deprecation is the point.
+			$this->fail( 'A deprecation should throw.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertStringContainsString( 'strlen()', $e->getMessage() );
+		}
+
+		$previous = set_error_handler( static fn() => true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_set_error_handler -- Test only.
+		restore_error_handler();
+		$this->assertNotInstanceOf( Closure::class, $previous, 'Our handler is gone.' );
+	}
+
+	/**
 	 * Network settings are stored with the email instance.
 	 */
 	public function test_save_network_settings_stores_settings_and_the_email_instance() {

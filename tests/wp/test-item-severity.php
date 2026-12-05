@@ -77,6 +77,9 @@ class Test_Item_Severity extends WPUN_Test_Case {
 			'missing second number is zero' => array( '4', '4.0.1', 'low' ),
 			'empty versions'                => array( '', '', 'medium' ),
 			'empty current version'         => array( '', '1.0', 'medium' ),
+			'space before the version'      => array( ' 1.4', '2.0', 'high' ),
+			'text before the number'        => array( 'v1.4', '2.0', 'medium' ),
+			'leading zero is the same'      => array( '01.0', '1.1', 'medium' ),
 		);
 	}
 
