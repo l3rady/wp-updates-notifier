@@ -1332,6 +1332,22 @@ class Test_Mute_Plugins_Screen extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A bulk mute turns a snooze into a mute for good, as the row links and the Muted tab do: a snooze also has no
+	 * version, but it ends.
+	 */
+	public function test_a_bulk_mute_replaces_a_snooze() {
+		$this->load_screen();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', null, 'api', time() + WEEK_IN_SECONDS );
+
+		apply_filters( 'handle_bulk_actions-plugins', 'back', 'sc_wpun_bulk_mute', array( 'hello.php' ) );
+
+		$this->assertSame( 'Update notifications muted for 1 plugin.', $this->notice()['message'] );
+		$mute = sc_wpun_mutes()->get( 'plugin', 'hello.php' );
+		$this->assertTrue( $mute->is_always() );
+		$this->assertNull( $mute->get_expires(), 'The snooze no longer ends.' );
+	}
+
+	/**
 	 * After a bulk action the user goes back to where the form sent them, or to the Plugins screen.
 	 */
 	public function test_a_bulk_action_goes_back_to_the_screen() {

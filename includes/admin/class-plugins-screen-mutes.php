@@ -418,8 +418,8 @@ class Plugins_Screen_Mutes {
 				continue;
 			}
 			$current = $this->store->get( 'plugin', $file );
-			if ( $mute ? ( null !== $current && $current->is_always() && ! $current->is_from_code() ) : null === $current ) {
-				continue; // Nothing to change.
+			if ( $mute ? ( null !== $current && $current->is_always() && null === $current->get_expires() && ! $current->is_from_code() ) : null === $current ) {
+				continue; // Nothing to change: already muted for good. A snooze has no version either, but it ends.
 			}
 			[$worked, $message] = $mute ? $this->actions->mute( 'plugin', $file, self::SOURCE ) : $this->actions->unmute( 'plugin', $file, self::SOURCE );
 			if ( $worked ) {
