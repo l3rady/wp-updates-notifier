@@ -73,12 +73,24 @@ jobs:
       # menu; none reaches a query. ZAP sees "manipulated results" because core puts a per-second timestamp
       # (`userSettings.time`) and the requested address (canonical link) into every admin page, so two requests never
       # match exactly. Checked by hand: the pages for `... AND 1=1` and `... AND 1=2` differ only in those two places.
-      # The admin-post.php handlers are not filtered.
       - ruleId: 40018
         ruleName: SQL Injection - Authentication Bypass
         newRisk: False Positive
         context: wpun
         url: 'http://wordpress:8080/wp-admin/(options-general|network/settings)\.php.*'
+        urlRegex: true
+
+      # Boolean SQL injection (40018) on the admin-post.php handlers and the Plugins screen, found once the active scan
+      # ran to the end. Each POST changes something (a channel saved or deleted, a mute removed, a plugin refused by
+      # tests/dast/plugins-guard.php), so the page the redirect ends on differs between ZAP's "true" and "false"
+      # requests whatever the payload. No request value reaches a query: the plugin's only SQL is the network lookup in
+      # class-network-actives.php and uninstall.php, neither reading the request. The error-based and time-based SQL
+      # injection rules are not filtered, and would show a real injection.
+      - ruleId: 40018
+        ruleName: SQL Injection - Authentication Bypass
+        newRisk: False Positive
+        context: wpun
+        url: 'http://wordpress:8080/wp-admin/(admin-post|plugins|network/plugins)\.php.*'
         urlRegex: true
 
       # Path traversal (6), only the probe that sends the script's own name (`admin-post.php`, `/admin-post.php`,
@@ -190,7 +202,9 @@ jobs:
     parameters:
       context: wpun
       user: admin
-      maxScanDurationInMins: 10
+      # No limit on the whole scan: with one, the scan stopped part-way down the list of rules on every run, and the
+      # rules after that never ran. Each rule still stops after 2 minutes, so the run is bounded.
+      maxScanDurationInMins: 0
       maxRuleDurationInMins: 2
       threadPerHost: 8
     policyDefinition:
