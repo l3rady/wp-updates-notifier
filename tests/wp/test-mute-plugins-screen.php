@@ -927,4 +927,92 @@ class Test_Mute_Plugins_Screen extends WPUN_Test_Case {
 		$this->assertSame( 403, $this->died_with );
 		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
 	}
+
+	// Edge cases.
+
+	/**
+	 * Make wp_die() return, as a handler that records the answer and does not stop the request can, so what follows it can be seen.
+	 */
+	private function die_without_stopping() {
+		add_filter(
+			'wp_die_handler',
+			function () {
+				return function ( $message, $title, $args ) {
+					$this->died_with = (int) ( $args['response'] ?? 0 );
+				};
+			},
+			20
+		);
+	}
+
+	/**
+	 * A refused click answers 403 and ends there: it does not go on to a redirect.
+	 */
+	public function test_a_refused_click_answers_403_and_does_not_redirect() {
+		$this->register_hooks();
+		$this->die_without_stopping();
+		wp_set_current_user( self::$editor_id );
+
+		$this->assertSame( 'returned', $this->click( 'sc_wpun_mute' ) );
+
+		$this->assertSame( 403, $this->died_with );
+		$this->assertNull( $this->redirected_to );
+		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
+	}
+
+	/**
+	 * A refused bulk action answers 403 and hands back the address it was given, with nothing muted.
+	 */
+	public function test_a_refused_bulk_action_changes_nothing() {
+		$this->load_screen();
+		$this->die_without_stopping();
+		wp_set_current_user( self::$editor_id );
+
+		$back = admin_url( 'plugins.php' );
+		$this->assertSame( $back, apply_filters( 'handle_bulk_actions-plugins', $back, 'sc_wpun_bulk_mute', array( 'hello.php' ) ) );
+
+		$this->assertSame( 403, $this->died_with );
+		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
+	}
+
+	/**
+	 * A selection that holds something other than plugin files is skipped item by item.
+	 */
+	public function test_a_bulk_selection_skips_what_is_not_a_plugin_file() {
+		$this->load_screen();
+		$back = admin_url( 'plugins.php' );
+
+		apply_filters( 'handle_bulk_actions-plugins', $back, 'sc_wpun_bulk_mute', array( 7, array( 'hello.php' ), 'hello.php' ) );
+
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+		$this->assertCount( 1, sc_wpun_mutes()->all() );
+		$this->assertStringContainsString( 'Update notifications muted for 1 plugin.', $this->notice()['message'] );
+	}
+
+	/**
+	 * Another plugin's bulk list filter value that is not a list is passed on untouched.
+	 */
+	public function test_a_bulk_actions_list_that_is_not_an_array_is_left_alone() {
+		$this->load_screen();
+
+		$this->assertSame( 'not a list', apply_filters( 'bulk_actions-plugins', 'not a list' ) );
+	}
+
+	/**
+	 * Without snooze lengths only the skip link is offered, and a notice whose update went away says nothing.
+	 */
+	public function test_the_update_notice_edge_cases() {
+		$this->can_update_plugins();
+		$this->load_screen();
+
+		add_filter( 'sc_wpun_snooze_durations', '__return_empty_array' );
+		$html = $this->update_message();
+		$this->assertStringContainsString( 'sc_wpun_skip', $html );
+		$this->assertStringNotContainsString( 'Snooze:', $html );
+		$this->assertStringNotContainsString( 'sc_wpun_snooze', $html );
+
+		// The update went away after the screen hooked the notice.
+		$this->set_updates();
+		$this->assertSame( '', $this->update_message(), 'No update is waiting any more.' );
+	}
 }

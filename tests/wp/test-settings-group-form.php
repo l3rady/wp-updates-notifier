@@ -1252,6 +1252,36 @@ class Test_Settings_Group_Form extends WPUN_Test_Case {
 		$this->assertCount( 1, $this->saved );
 	}
 
+	/**
+	 * A validate_callback that returns neither values nor an error fails the save with a general message and stores nothing.
+	 */
+	public function test_a_validate_callback_that_returns_junk_is_an_error() {
+		$user = $this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label'             => 'Acme',
+						'validate_callback' => static function () {
+							return 'junk';
+						},
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		sc_wpun()->network_context()->update_option( 'sc_wpun_settings_acme', array( 'limit' => 2 ) );
+
+		$this->post( array( 'acme' => array( 'name' => 'fine' ) ) );
+		$this->save();
+
+		$meta = get_user_meta( $user, Settings_Group_Form::META_KEY, true );
+		$this->assertSame( array( 'acme/' => 'The settings are not valid.' ), $meta['errors'] );
+		$this->assertSame( array( 'limit' => 2 ), $this->stored( 'acme' ) );
+		$this->assertSame( array(), $this->saved );
+	}
+
 	// The page after a save (#511).
 
 	/**

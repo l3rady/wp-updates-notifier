@@ -165,6 +165,20 @@ class Test_Network_Activation extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A network that has settings but no version yet is not given the main site's options either.
+	 */
+	public function test_network_settings_without_a_version_stop_the_copy() {
+		$this->require_multisite();
+		$this->seed_main_site_options();
+		update_site_option( 'sc_wpun_settings', $this->global_settings( array( 'frequency' => 'weekly' ) ) );
+
+		sc_wpun()->settings()->maybe_upgrade();
+
+		$this->assertFalse( get_site_option( 'sc_wpun_muted' ), 'The mutes of the main site were not copied.' );
+		$this->assertSame( 'weekly', get_site_option( 'sc_wpun_settings' )['frequency'] );
+	}
+
+	/**
 	 * With nothing on the main site, the network gets the defaults.
 	 */
 	public function test_nothing_to_copy_gives_the_defaults() {

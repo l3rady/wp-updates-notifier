@@ -277,6 +277,24 @@ class Test_Mute_Store extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A version stored as a number, as a JSON round trip can leave it, is read as the text of that version.
+	 */
+	public function test_a_numeric_until_is_read_as_text() {
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'int/int.php'     => array( 'until' => 2 ),
+					'float/float.php' => array( 'until' => 1.5 ),
+				),
+			)
+		);
+
+		$this->assertSame( '2', sc_wpun_mutes()->get( 'plugin', 'int/int.php' )->get_until() );
+		$this->assertSame( '1.5', sc_wpun_mutes()->get( 'plugin', 'float/float.php' )->get_until() );
+	}
+
+	/**
 	 * A core entry in the option is ignored, also when a filter supplies it: core cannot be muted.
 	 */
 	public function test_a_stored_core_mute_is_ignored() {
@@ -545,6 +563,21 @@ class Test_Mute_Store extends WPUN_Test_Case {
 	}
 
 	/**
+	 * Anything but true from the pre-unmute filter refuses, with a message of its own.
+	 */
+	public function test_pre_unmute_refuses_with_anything_but_true() {
+		sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+		add_filter( 'sc_wpun_pre_unmute', '__return_false' );
+
+		$result = sc_wpun_mutes()->unmute( 'plugin', 'a/a.php' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'sc_wpun_unmute_refused', $result->get_error_code() );
+		$this->assertSame( 'Removing the mute was refused.', $result->get_error_message() );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'a/a.php' ) );
+	}
+
+	/**
 	 * A skip mute is hidden once a newer version is offered, and pruned on the next write.
 	 */
 	public function test_an_ended_skip_mute_is_hidden_and_pruned() {
@@ -638,6 +671,20 @@ class Test_Mute_Store extends WPUN_Test_Case {
 		$this->assertSame( 'deleted', $unmuted[0][1] );
 		$this->assertSame( 'a/a.php', $unmuted[0][0]->get_key() );
 		$this->assertCount( 0, $pre );
+	}
+
+	/**
+	 * Deleting a plugin or theme that was never muted changes nothing and announces nothing.
+	 */
+	public function test_deleting_something_never_muted_changes_nothing() {
+		sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+		$unmuted = &$this->record( 'sc_wpun_item_unmuted' );
+
+		do_action( 'deleted_plugin', 'other/other.php', true );
+		do_action( 'deleted_theme', 'other-theme', true );
+
+		$this->assertCount( 1, sc_wpun_mutes()->all() );
+		$this->assertCount( 0, $unmuted );
 	}
 
 	// Snoozes (#346).

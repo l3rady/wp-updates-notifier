@@ -14,6 +14,25 @@ use WPUN\Channel_Store;
 class Test_Channel_Store extends WPUN_Test_Case {
 
 	/**
+	 * A constant that is not a JSON string is a configuration problem and defines nothing. It runs apart, as a constant stays defined.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_channels_constant_that_is_not_a_string_is_a_problem() {
+		define( 'SC_WPUN_CHANNELS', array( 'not a string' ) );
+		sc_wpun()->config()->flush();
+
+		$this->assertSame( array(), sc_wpun_channels()->all(), 'Nothing is defined in code, and the store is empty.' );
+
+		$problems = sc_wpun()->config()->problems();
+		$this->assertCount( 1, $problems );
+		$this->assertSame( 'SC_WPUN_CHANNELS', $problems[0]['key'] );
+		$this->assertSame( 'constant SC_WPUN_CHANNELS', $problems[0]['source'] );
+		$this->assertSame( 'The constant must be a JSON string.', $problems[0]['message'] );
+	}
+
+	/**
 	 * Start every test without instances.
 	 */
 	public function set_up() {

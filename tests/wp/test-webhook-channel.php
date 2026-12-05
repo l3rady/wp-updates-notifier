@@ -486,6 +486,18 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 	}
 
 	/**
+	 * Nothing to check is no error, for a name or a list of headers that was not typed or is not text.
+	 */
+	public function test_nothing_to_check_in_the_names_and_headers_is_no_error() {
+		$channel = new Webhook_Channel();
+
+		foreach ( array( '', null, 5, array( 'X-One' ) ) as $value ) {
+			$this->assertTrue( $channel->check_header_name( $value ), var_export( $value, true ) );
+			$this->assertTrue( $channel->check_headers( $value ), var_export( $value, true ) );
+		}
+	}
+
+	/**
 	 * The extra headers are parsed, with errors that name the line and never show a value.
 	 */
 	public function test_the_extra_headers_are_checked() {
@@ -720,6 +732,45 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 		$this->assertFalse( $result->is_success() );
 		$this->assertSame( 'encode_failed', $result->get_code() );
 		$this->assertSame( array(), $this->http_requests );
+	}
+
+	/**
+	 * The preview says so when its sample message cannot be turned into JSON.
+	 */
+	public function test_the_preview_says_when_the_message_cannot_be_encoded() {
+		add_filter(
+			'sc_wpun_channel_payload',
+			static function ( $payload ) {
+				$payload['loop'] = NAN;
+				return $payload;
+			}
+		);
+
+		$panels = ( new Webhook_Channel() )->get_form_panels( new Channel_Instance( 'hook', 'webhook', 'Hook', true, array( 'url' => self::URL ) ) );
+
+		$this->assertSame( '<p>The message could not be turned into JSON.</p>', $panels['preview']['content'] );
+	}
+
+	/**
+	 * An item that a payload filter turned into something other than a list is sent as it is, and the others are still made objects.
+	 */
+	public function test_a_payload_item_that_is_not_a_list_is_sent_as_it_is() {
+		$this->receiver_answers( 200 );
+		add_filter(
+			'sc_wpun_channel_payload',
+			static function ( $payload ) {
+				array_unshift( $payload['data']['items'], 'a note, not an item' );
+				return $payload;
+			}
+		);
+
+		$this->assertTrue( $this->send( $this->notification( 2 ), $this->instance() )->is_success() );
+
+		$items = $this->payload()['data']['items'];
+		$this->assertCount( 3, $items );
+		$this->assertSame( 'a note, not an item', $items[0] );
+		$this->assertSame( 'Plugin 1', $items[1]['name'] );
+		$this->assertStringContainsString( '"flags":{}', $this->request()['args']['body'], 'An empty list of flags is still an object.' );
 	}
 
 	// Headers.

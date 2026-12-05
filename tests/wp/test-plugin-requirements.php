@@ -121,6 +121,17 @@ class Test_Plugin_Requirements extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A plugin that is a single file has no folder, so its slug is the file name without the extension.
+	 */
+	public function test_a_single_file_plugin_is_named_by_its_file() {
+		$html = $this->row( 'some-addon.php', $this->data( '^99.0' ) );
+
+		$this->assertStringContainsString( 'data-slug="some-addon"', $html );
+		$this->assertStringContainsString( 'data-plugin="some-addon.php"', $html );
+		$this->assertStringContainsString( 'id="some-addon-wpun-api"', $html );
+	}
+
+	/**
 	 * The row is marked active or inactive like core's.
 	 */
 	public function test_row_is_marked_inactive_for_an_inactive_plugin() {

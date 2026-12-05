@@ -770,6 +770,60 @@ class Test_Field_Types extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A filter that does not return a list leaves the built-in types.
+	 */
+	public function test_a_filter_that_returns_no_list_keeps_the_built_in_types() {
+		add_filter( 'sc_wpun_field_types', '__return_false' );
+
+		$types = Field_Types::all();
+
+		$this->assertArrayHasKey( 'text', $types );
+		$this->assertArrayHasKey( 'secret', $types );
+		$this->assertArrayHasKey( 'enum', $types );
+		$this->assertIsString( Field_Renderer::field( array( 'type' => 'text' ), 'n', 'i', 'v' ) );
+	}
+
+	/**
+	 * A secret that is only spaces is nothing typed: the stored value stays, and when it is required but the stored one is empty the field is required.
+	 */
+	public function test_a_blank_required_secret_over_an_empty_stored_one_is_required() {
+		$fields = array(
+			'token' => array(
+				'type'     => 'secret',
+				'label'    => 'Token',
+				'required' => true,
+			),
+		);
+
+		$this->assertSame( array( 'token' => 'kept' ), Field_Types::validate( $fields, array( 'token' => '   ' ), array( 'token' => 'kept' ) ) );
+
+		$result = Field_Types::validate( $fields, array( 'token' => '   ' ), array( 'token' => '' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'Token is required.', $result->get_error_message() );
+	}
+
+	/**
+	 * The built-in enum drawing is public: it checks the current choice, and a value that is no choice checks nothing.
+	 */
+	public function test_render_enum_draws_the_choices() {
+		$field = array(
+			'type'    => 'enum',
+			'options' => array(
+				'a' => 'Option A',
+				'b' => 'Option B',
+			),
+		);
+
+		$html = Field_Types::render_enum( $field, 'n', 'i', 'b' );
+		$this->assertMatchesRegularExpression( '/value="b" checked="checked"/', $html );
+		$this->assertStringContainsString( 'Option A', $html );
+
+		$html = Field_Types::render_enum( $field, 'n', 'i', array( 'junk' ), true );
+		$this->assertStringNotContainsString( 'checked', $html );
+		$this->assertStringContainsString( 'disabled', $html );
+	}
+
+	/**
 	 * Malformed entries are dropped with one notice.
 	 */
 	public function test_malformed_entries() {

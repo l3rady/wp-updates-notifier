@@ -593,6 +593,38 @@ class Test_Muted_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * With no user and no source recorded, the cell shows only when the mute was set, and nothing when that is not known either.
+	 */
+	public function test_muted_by_without_a_user_or_a_source() {
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'when/when.php'   => array(
+						'until' => null,
+						'time'  => 1700000000,
+						'user'  => 0,
+					),
+					'never/never.php' => array(
+						'until' => null,
+						'time'  => 0,
+						'user'  => 0,
+					),
+				),
+			)
+		);
+
+		$by = array();
+		foreach ( $this->tab()->query( '//td[contains(@class,"sc-wpun-muted-by")]' ) as $cell ) {
+			$by[] = preg_replace( '/\s+/', ' ', trim( $cell->textContent ) );
+		}
+
+		$this->assertCount( 2, $by );
+		$this->assertContains( WPUN\Admin\Settings_Page::format_site_time( 1700000000 ), $by );
+		$this->assertContains( '', $by );
+	}
+
+	/**
 	 * The form has a labelled, described snooze field.
 	 */
 	public function test_the_form_has_a_snooze_field() {

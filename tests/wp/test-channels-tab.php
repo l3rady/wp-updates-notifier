@@ -635,6 +635,32 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * An instance that another request deleted after this one found it is reported as gone, not as deleted.
+	 */
+	public function test_delete_of_an_instance_that_vanished_meanwhile() {
+		sc_wpun_channels()->save( new Channel_Instance( 'second', 'email', 'Second', true, array( 'to' => 'a@example.org' ) ) );
+		add_filter(
+			'sc_wpun_get_options_filter',
+			static function ( $value, $name ) {
+				if ( 'sc_wpun_channels' === $name && is_array( $value ) && false !== strpos( wp_debug_backtrace_summary(), 'Channel_Store->delete' ) ) {
+					unset( $value['second'] );
+				}
+
+				return $value;
+			},
+			10,
+			2
+		);
+
+		$this->post( Channels_Tab::DELETE_ACTION, 'second' );
+		$this->assertTrue( sc_wpun()->channels_tab()->process_delete() );
+
+		$notice = $this->notice();
+		$this->assertFalse( $notice['success'] );
+		$this->assertSame( 'There is no such channel.', $notice['message'] );
+	}
+
+	/**
 	 * Test send goes to the chosen instance.
 	 */
 	public function test_test_send_per_instance() {

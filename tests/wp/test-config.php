@@ -369,6 +369,53 @@ class Test_Config extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A source that fails, and cannot even say what it is, is named in general terms; the exception is not shown.
+	 */
+	public function test_a_source_that_cannot_describe_itself_is_named_in_general_terms() {
+		add_filter(
+			'sc_wpun_config_sources',
+			static function ( $sources ) {
+				$sources[] = new class() implements \WPUN\Config_Source {
+					/**
+					 * Fails.
+					 *
+					 * @param string               $key     Key.
+					 * @param \WPUN\Config_Context $context Context.
+					 * @return mixed
+					 * @throws RuntimeException Always.
+					 */
+					public function get( string $key, \WPUN\Config_Context $context ) {
+						throw new RuntimeException( 'vault-token-123 leaked' );
+					}
+
+					// phpcs:disable Squiz.Commenting.FunctionComment.InvalidNoReturn -- The method always throws.
+					/**
+					 * Fails too.
+					 *
+					 * @param string $key Key.
+					 * @return string
+					 * @throws RuntimeException Always.
+					 */
+					public function get_label( string $key ): string {
+						throw new RuntimeException( 'vault-token-456 leaked' );
+					}
+					// phpcs:enable Squiz.Commenting.FunctionComment.InvalidNoReturn
+				};
+				return $sources;
+			}
+		);
+		sc_wpun()->config()->flush();
+
+		sc_wpun()->settings()->get();
+
+		$problems = sc_wpun()->config()->problems();
+		$this->assertNotEmpty( $problems );
+		$this->assertSame( 'a configuration source', $problems[0]['source'] );
+		$this->assertStringContainsString( 'RuntimeException', $problems[0]['message'] );
+		$this->assertStringNotContainsString( 'vault-token', wp_json_encode( $problems ) );
+	}
+
+	/**
 	 * Entries that are not sources are dropped with a notice to the developer.
 	 */
 	public function test_a_junk_source_is_dropped() {

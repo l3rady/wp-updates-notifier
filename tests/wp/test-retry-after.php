@@ -389,6 +389,14 @@ class Test_Retry_After extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A repeated header with nothing usable first, or no values at all, is no wait.
+	 */
+	public function test_the_helper_ignores_a_repeated_header_without_a_text_value() {
+		$this->assertNull( $this->wait( array() ) );
+		$this->assertNull( $this->wait( array( 45, '90' ) ) );
+	}
+
+	/**
 	 * A case-insensitive header dictionary, as real responses have.
 	 */
 	public function test_the_helper_reads_a_header_of_any_case() {
