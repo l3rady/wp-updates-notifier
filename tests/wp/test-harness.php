@@ -434,4 +434,28 @@ class Test_Harness extends WPUN_Test_Case {
 
 		$this->fail( 'The guard did not stop an unfaked request.' );
 	}
+
+	/**
+	 * Putting the plugin back for the next test also lets a constraint that is not valid be reported again.
+	 */
+	public function test_resetting_the_plugin_forgets_the_constraints_reported() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Version_Constraint::satisfies' );
+		$notices = 0;
+		add_action(
+			'doing_it_wrong_run',
+			static function ( $function_name ) use ( &$notices ) {
+				if ( 'WPUN\Version_Constraint::satisfies' === $function_name ) {
+					++$notices;
+				}
+			}
+		);
+
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		$this->assertSame( 1, $notices, 'Once.' );
+
+		sc_wpun()->reset_for_tests( $GLOBALS['wpun_channels_snapshot'] );
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		$this->assertSame( 2, $notices, 'Again after the reset.' );
+	}
 }

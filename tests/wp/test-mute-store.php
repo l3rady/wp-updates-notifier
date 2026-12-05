@@ -122,43 +122,49 @@ class Test_Mute_Store extends WPUN_Test_Case {
 	 */
 	public function data_invalid() {
 		return array(
-			'bad type'              => array(
+			'bad type'                          => array(
 				array(
 					'type' => 'Plug in',
 					'key'  => 'a',
 				),
 			),
-			'no key'                => array(
+			'no key'                            => array(
 				array(
 					'type' => 'plugin',
 					'key'  => '',
 				),
 			),
-			'empty until'           => array(
+			'empty until'                       => array(
 				array(
 					'type'  => 'plugin',
 					'key'   => 'a',
 					'until' => '',
 				),
 			),
-			'no type'               => array( array( 'key' => 'a' ) ),
-			'number type'           => array(
+			'no type'                           => array( array( 'key' => 'a' ) ),
+			'number type'                       => array(
 				array(
 					'type' => 5,
 					'key'  => 'a',
 				),
 			),
-			'type ends in a symbol' => array(
+			'type ends in a symbol'             => array(
 				array(
 					'type' => 'plug in',
 					'key'  => 'a',
 				),
 			),
-			'no key at all'         => array( array( 'type' => 'plugin' ) ),
-			'number key'            => array(
+			'no key at all'                     => array( array( 'type' => 'plugin' ) ),
+			'number key'                        => array(
 				array(
 					'type' => 'plugin',
 					'key'  => 5,
+				),
+			),
+			'type with a line break at the end' => array(
+				array(
+					'type' => "plugin\n",
+					'key'  => 'a',
 				),
 			),
 		);
@@ -1149,8 +1155,10 @@ class Test_Mute_Store extends WPUN_Test_Case {
 
 		sc_wpun_mutes()->mute( 'plugin', 'xa' );
 		sc_wpun_mutes()->mute( 'pluginx', 'a' );
+		sc_wpun_mutes()->mute( 'theme', 'same' );
+		sc_wpun_mutes()->mute( 'plugin', 'same' );
 
-		$this->assertCount( 2, sc_wpun_mutes()->all() );
+		$this->assertCount( 4, sc_wpun_mutes()->all() );
 		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'xa' ) );
 		$this->assertNotNull( sc_wpun_mutes()->get( 'pluginx', 'a' ) );
 	}

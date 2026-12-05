@@ -359,4 +359,59 @@ class Test_Channel_Api_Constraint extends WPUN_Test_Case {
 		$this->assertSame( 'orange', $result['badge']['color'] );
 		$this->assertStringContainsString( 'Gated &lt;module&gt;: Needs WP Updates Notifier API ^99.0', $result['description'] );
 	}
+
+	/**
+	 * The notice says what is wrong in full, in a list that holds one line for each module.
+	 */
+	public function test_the_notice_text() {
+		$this->store_instance( 'gated_1', 'gated' );
+		sc_wpun()->channels()->register( new Test_Gated_Channel( 'gated', '^99.0' ) );
+
+		$html = $this->page();
+
+		$this->assertStringContainsString( '<strong>Some notification modules need a newer version of WP Updates Notifier and are switched off. Their settings have been kept.</strong>', $html );
+		$this->assertStringContainsString( '<li>Gated &lt;module&gt;: Needs WP Updates Notifier API ^99.0', $html );
+	}
+
+	/**
+	 * The Site Health test has a label, an explanation, one item for each module and a link to the Plugins screen.
+	 */
+	public function test_the_site_health_test_text_and_link() {
+		$context = new class() extends \WPUN\Network_Context {
+			/**
+			 * An address of its own.
+			 *
+			 * @param string $path Path.
+			 * @return string
+			 */
+			public function admin_page_url( string $path ): string {
+				return 'https://context.example/' . $path;
+			}
+		};
+		sc_wpun()->channels()->register( new Test_Gated_Channel( 'gated', '^99.0' ) );
+		$rejected = new \WPUN\Rejected_Channels( sc_wpun()->channels(), $context );
+
+		$tests = $rejected->add_site_health_test( array( 'direct' => array() ) );
+		$this->assertSame( 'Some WP Updates Notifier modules need a newer version', $tests['direct']['sc_wpun_rejected_channels']['label'] );
+
+		$result = $rejected->site_health_result();
+		$this->assertSame( 'Some WP Updates Notifier modules need a newer version', $result['label'] );
+		$this->assertStringContainsString( '<p>Some notification modules need a newer version of WP Updates Notifier than this site has, so they are switched off. Their settings have been kept.</p><ul><li>Gated &lt;module&gt;: Needs', $result['description'] );
+		$this->assertStringContainsString( '</li></ul>', $result['description'] );
+		$this->assertStringContainsString( '<a href="https://context.example/plugins.php">Update WP Updates Notifier</a>', $result['actions'] );
+	}
+
+	/**
+	 * The Site Health test lists every refused module.
+	 */
+	public function test_the_site_health_test_lists_every_refused_module() {
+		sc_wpun()->channels()->register( new Test_Gated_Channel( 'gated', '^99.0' ) );
+		sc_wpun()->channels()->register( new Test_Gated_Channel( 'gated_two', '^98.0' ) );
+
+		$description = sc_wpun()->rejected_channels()->site_health_result()['description'];
+
+		$this->assertSame( 2, substr_count( $description, '<li>' ) );
+		$this->assertStringContainsString( 'API ^99.0', $description );
+		$this->assertStringContainsString( 'API ^98.0', $description );
+	}
 }

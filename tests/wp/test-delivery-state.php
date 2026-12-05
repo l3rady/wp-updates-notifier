@@ -714,6 +714,7 @@ class Test_Delivery_State extends WPUN_Test_Case {
 		$this->assertSame( 0, $state->waiting_until( array( 'retry_at' => $now ) ), 'Now is not the future.' );
 		$this->assertSame( 0, $state->waiting_until( array( 'held_until' => $now - 5 ) ) );
 		$this->assertSame( $now + 60, $state->waiting_until( array( 'retry_at' => (string) ( $now + 60 ) ) ) );
+		$this->assertSame( $now + 60, $this->run_failing_on_deprecation( static fn() => $state->waiting_until( array( 'retry_at' => ( $now + 60 ) . '.7' ) ) ), 'A fraction is cut.' );
 		$this->assertSame( $now + 90, $state->waiting_until( array( 'held_until' => $now + 90 ) ) );
 		$this->assertSame( $now + 90, $this->run_failing_on_deprecation( static fn() => $state->waiting_until( array( 'held_until' => ( $now + 90 ) . '.7' ) ) ), 'A fraction is cut.' );
 	}

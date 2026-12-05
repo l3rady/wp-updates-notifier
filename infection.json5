@@ -30,6 +30,68 @@
     "mutators": {
         "@default": true,
 
+        "Minus": {
+            "ignoreSourceCodeByRegex": [
+                // A search that also tries the full count again, or one more, finds the same answer.
+                ".*\\$high = \\$top - 1;.*"
+            ]
+        },
+
+        "Coalesce": {
+            "ignoreSourceCodeByRegex": [
+                // A group id that is not valid is never registered, so it is never a repeat: the order of these two does not show.
+                ".*return \\$this->id_problem\\( \\$group \\)$.*"
+            ]
+        },
+
+        "PregMatchRemoveDollar": {
+            "ignoreSourceCodeByRegex": [
+                // Item_Types::exists() checks the same pattern, so the type is refused there.
+                ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*"
+            ]
+        },
+
+        "PregMatchRemoveCaret": {
+            "ignoreSourceCodeByRegex": [
+                // Item_Types::exists() checks the same pattern, so the type is refused there.
+                ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*"
+            ]
+        },
+
+        "ReturnRemoval": {
+            "ignoreSourceCodeByRegex": [
+                // Both ways read the entry as the theme data does, and give the same version.
+                ".*return null === \\$update \\? null : \\$update->new_version;.*",
+                // Nothing is left to report after the filter, and the code after the check reports nothing either.
+                ".*if \\( empty\\( \\$(plugins|themes)_need_update \\) \\) \\{ // nothing needs updating.*"
+            ]
+        },
+
+        "UnwrapArrayIntersectKey": {
+            "ignoreSourceCodeByRegex": [
+                // Details of a snoozed item that is not notified are trimmed again by trim_notified_meta().
+                ".*array_keys\\( array_intersect_key\\( \\$waiting, \\$snoozed\\[ \\$type \\] \\?\\? array\\(\\) \\) \\).*"
+            ]
+        },
+
+        "LessThan": {
+            "ignoreSourceCodeByRegex": [
+                // With every item shown the shortened copy is the same as the whole.
+                ".*\\$shown = \\$count < \\$total \\? .*",
+                // At equal counts nothing is gone, and an empty list resolves nothing.
+                ".*count\\( \\$waiting \\) < count\\( \\$entry\\['notified'\\]\\[ \\$type \\] \\).*"
+            ]
+        },
+
+        "GreaterThan": {
+            "ignoreSourceCodeByRegex": [
+                // Equal ranks are the same severity, so the first stays.
+                ".*self::rank\\( \\(string\\) \\$severity \\) > self::rank\\( \\$highest \\).*",
+                // A value of 0 is 0 either way.
+                ".*return is_numeric\\( \\$value \\) && \\(int\\) \\$value > 0 \\? .*"
+            ]
+        },
+
         // Lines ignored for every mutator.
         "global-ignoreSourceCodeByRegex": [
             // Multisite only: this suite runs on a single site (make test-wp-ms covers it, but is not mutated).
@@ -55,6 +117,76 @@
         // Mutants that change nothing anyone can observe. Each is ignored by the text of its line, with the reason.
         "CastString": {
             "ignoreSourceCodeByRegex": [
+                // get_plugins() gives the name as text.
+                ".*'name'\\s+=> \\(string\\) \\$data\\['Name'\\],.*",
+                // The method returns text, so PHP converts the value, and a missing option is false, which becomes empty text.
+                ".*return \\(string\\) \\( \\$this->is_network\\(\\) \\? get_site_option\\( 'admin_email' \\) : get_option\\( 'admin_email' \\) \\);.*",
+                // string_setting() and notify_key() take text, so PHP converts the fallback.
+                ".*\\$this->string_setting\\( \\$values, \\$key, \\(string\\) \\$fallbacks\\[ \\$key \\] \\).*",
+                // The same.
+                ".*\\$this->notify_key\\( \\$key, \\$values\\[ \\$key \\] \\?\\? null, \\(string\\) \\$fallbacks\\[ \\$key \\], \\$legacy \\).*",
+                // An icon is checked to be text before this, so the cast changes nothing.
+                ".*\\$icons\\[ \\$key \\] = \\(string\\) \\( \\$args\\[ \\$key \\] \\?\\? '' \\);.*",
+                // The arguments are checked to be text or missing before this.
+                ".*'(description|tab|tab_label|capability)'\\s+=> \\(string\\) \\( \\$args\\[.*",
+                // An id of 0 or more is never an empty string, and an empty one is one either way.
+                ".*'' === \\(string\\) \\$id \\|\\| .*",
+                // An array key, and resolve_field() takes text.
+                ".*\\$rows\\[ \\(string\\) \\$name \\] = \\$this->resolve_field\\(.*",
+                // link_label() and item_link_text() take text, so PHP converts the key.
+                ".*self::link_label\\( \\(string\\) \\$label \\).*",
+                // The same.
+                ".*self::item_link_text\\( \\(string\\) \\$label, \\$item->get_name\\(\\) \\).*",
+                // preg_replace() only returns null on a PCRE error, which this pattern cannot cause.
+                ".*return \\(string\\) preg_replace\\( '/\\(\\[.*, \\$text \\);.*",
+                // Mute rejects a type that is not text, and Item_Types has no type that is a number.
+                ".*'type'\\s+=> \\(string\\) \\$type,.*",
+                // get_plugins() gives the version as text.
+                ".*'version' => \\(string\\) \\$data\\['Version'\\],.*",
+                // WP_Theme gives the name as text, also for a theme it cannot read.
+                ".*'name'\\s+=> \\(string\\) \\$theme->get\\( 'Name' \\),.*",
+                // The parameter is typed as text, so PHP converts the key.
+                ".*download_links\\( 'theme', \\(string\\) \\$key, \\$data\\['package'\\] \\).*",
+                // single_line() and string_value() take and return text, so PHP converts the value.
+                ".*\\$this->links\\[ self::single_line\\( \\(string\\) \\$label \\) \\] = .*",
+                // The same.
+                ".*\\$this->notes\\[\\] = self::single_line\\( \\(string\\) \\$note \\);.*",
+                // An array key.
+                ".*\\$this->flags\\[ \\(string\\) \\$flag \\] = \\$value;.*",
+                // The method returns text, so PHP converts the value.
+                ".*return isset\\( \\$data\\[ \\$key \\] \\) && is_scalar\\( \\$data\\[ \\$key \\] \\) \\? \\(string\\) \\$data\\[ \\$key \\] : '';.*",
+                // trim() takes text, so PHP converts the value.
+                ".*return trim\\( \\(string\\) \\$this->flags\\[ \\$name \\] \\);.*",
+                // An array key that looks like a number is an integer either way, and an integer is not core.
+                ".*'core' === \\(string\\) \\$type.*",
+                // An array key.
+                ".*\\$installed\\[ \\(string\\) \\$(file|stylesheet) \\] = array\\(.*",
+                // The method returns text, so PHP converts the value on the way out.
+                ".*return \\(string\\) \\$offer->download;.*",
+                // The method returns text, so PHP converts the value on the way out.
+                ".*return \\(string\\) \\$packages\\['full'\\];.*",
+                // The parameter is typed as text, so PHP converts the key.
+                ".*\\$links \\+= \\$this->download_links\\( 'plugin', \\(string\\) \\$key,.*",
+                // The parameter is typed as text, so PHP converts the key.
+                ".*\\$auto_update = \\$this->auto_updates->is_on\\( '(plugin|theme)', \\(string\\) \\$key,.*",
+                // The entries were turned into text by normalise_plugin_updates() before this.
+                ".*\\$id\\s+= \\(string\\) \\$entry->id;.*",
+                // find() takes text, and the keys are array keys.
+                ".*\\$this->mutes->find\\( \\(string\\) \\$type, \\(string\\) \\$key \\);.*",
+                // State::normalise() made the stored values text before the check reads them, and the keys are array keys.
+                ".*\\$kept\\[ \\(string\\) \\$type \\]\\[ \\(string\\) \\$key \\] = \\(string\\) \\$value;.*",
+                // The same: the stored expiry is text already.
+                ".*static fn\\( Mute \\$mute, \\$expires \\): bool => .*",
+                // Notification_Item turns the name into text.
+                ".*\\( \\$now\\['name'\\] \\?\\? \\(string\\) \\$key \\).*",
+                // rank() takes text and highest() returns text, so PHP converts the value.
+                ".*self::rank\\( \\(string\\) \\$severity \\) > self::rank\\( \\$highest \\).*",
+                // The same.
+                ".*\\$highest = \\(string\\) \\$severity;.*",
+                // sanitize_key() reads anything that is not a scalar as empty.
+                ".*sanitize_key\\( \\(string\\) \\$response->get_error_code\\(\\) \\).*",
+                // Both casts are array keys.
+                ".*\\$clean\\[ \\(string\\) \\$type \\]\\[ \\(string\\) \\$key \\] = \\$entry;.*",
                 // An array key that looks like a number is an integer either way.
                 ".*\\$channels\\[ \\(string\\) \\$id \\] = .*",
                 ".*\\$clean\\[ \\(string\\) \\$type \\] = .*",
@@ -157,6 +289,8 @@
         },
         "FalseValue": {
             "ignoreSourceCodeByRegex": [
+                // The values are typed already when they are supplied, so what the old 0, 1 and 2 would mean is never asked.
+                ".*return \\$this->normalise\\( \\$supplied, \\$this->stored\\(\\), false \\);.*",
                 // Core has no legacy 0, 1 and 2.
                 ".*'notify_core'\\s+=> \\$this->notify_key\\( 'notify_core', \\$filtered.*",
                 // Not a string, so enable_cron() uses the saved frequency, as it does for false.
@@ -174,6 +308,10 @@
         },
         "CastBool": {
             "ignoreSourceCodeByRegex": [
+                // bool_setting() takes a boolean, so PHP converts the fallback.
+                ".*\\$this->bool_setting\\( \\$values, \\$key, \\(bool\\) \\$fallbacks\\[ \\$key \\] \\).*",
+                // The value is only tested for truth.
+                ".*\\$this->with_download_links = \\(bool\\) \\$options\\['download_links'\\];.*",
                 // The value of a boolean field is a boolean already.
                 ".*\\$settings\\['hide_updates'\\] = \\(bool\\) \\$hide->get_value\\(\\).*",
                 ".*\\$schema\\['default'\\] : \\(bool\\) \\$value->get_value\\(\\).*",
@@ -182,6 +320,14 @@
         },
         "IncrementInteger": {
             "ignoreSourceCodeByRegex": [
+                // A delete of every user's meta ignores the user id.
+                ".*delete_metadata\\( 'user', 0, 'sc_wpun_dismissed_slack_notice', '', true \\);.*",
+                // The cache is empty after forget(), so the generation it had does not matter.
+                ".*\\$this->generation\\s+= -1;.*",
+                // The same, and a time of 1 is long past.
+                ".*\\$until = max\\( \\(int\\) \\( \\$entry\\['retry_at'\\] \\?\\? 0 \\), \\(int\\) \\( \\$entry\\['held_until'\\] \\?\\? 0 \\) \\);.*",
+                // WordPress passes five arguments, so a sixth is never given.
+                ".*add_action\\( 'http_api_debug', array\\( \\$this, 'record' \\), 10, 5 \\);.*",
                 ".*\\$channels\\[ \\$id \\]\\['retry_at'\\] \\?\\? 0 \\) > time\\(\\).*",
                 // Half an interval is cut to whole seconds, and -0.5 and 0.5 both become 0.
                 ".*Frequencies::all\\(\\)\\[ \\$frequency \\]\\['interval'\\] \\?\\? 0.*",
@@ -193,6 +339,24 @@
         },
         "DecrementInteger": {
             "ignoreSourceCodeByRegex": [
+                // Mute clamps a time below 0 to 0.
+                ".*'time'\\s+=> \\$entry\\['time'\\] \\?\\? 0,.*",
+                // Starting the search one below 0 asks for no fewer items than 0, which is the text already kept.
+                ".*\\$low\\s+= 0;.*",
+                // A search that also tries the full count again finds the same answer.
+                ".*\\$high = \\$top - 1;.*",
+                // A middle that is too high is only found to be too long, and the search comes down to the same count.
+                ".*\\$mid = intdiv\\( \\$low \\+ \\$high, 2 \\);.*",
+                // A delete of every user's meta ignores the user id.
+                ".*delete_metadata\\( 'user', 0, 'sc_wpun_dismissed_slack_notice', '', true \\);.*",
+                // The cache is empty after forget(), so the generation it had does not matter.
+                ".*\\$this->generation\\s+= -1;.*",
+                // The default of 0 or less is no limit, and so is -1.
+                ".*public static function (plain_text|markdown|html)\\( Notification \\$notification, int \\$max_length = 0, int \\$max_items = 0 \\): string \\{.*",
+                // Mute clamps a user below 0 to 0.
+                ".*'user'\\s+=> \\$entry\\['user'\\] \\?\\? 0,.*",
+                // A missing time of -1 or 0 is not in the future: the result is 0 either way.
+                ".*\\$until = max\\( \\(int\\) \\( \\$entry\\['retry_at'\\] \\?\\? 0 \\), \\(int\\) \\( \\$entry\\['held_until'\\] \\?\\? 0 \\) \\);.*",
                 ".*Frequencies::all\\(\\)\\[ \\$frequency \\]\\['interval'\\] \\?\\? 0.*",
                 // No retry time at all or minus one is not in the future either way.
                 ".*\\$channels\\[ \\$id \\]\\['retry_at'\\] \\?\\? 0 \\) > time\\(\\).*",
@@ -213,6 +377,10 @@
         "UnwrapArrayUnique": {
             // A parent theme that is also the active one is only listed twice; array_flip() folds it.
             "ignoreSourceCodeByRegex": [
+                // Only array_flip() and in_array() read the list, which a repeat does not change.
+                ".*return array_unique\\( array\\( get_stylesheet\\(\\), get_template\\(\\) \\) \\);.*",
+                // Only array_flip() and in_array() read the list, which a repeat does not change.
+                ".*return array_values\\( array_unique\\( \\$active \\) \\);.*",
                 "\\$active_themes\\s+= array_unique\\(.*",
                 // The misconfigured keys are all different.
                 "\\s*array_values\\( array_unique\\( \\$bad \\) \\),"
@@ -220,6 +388,8 @@
         },
         "TrueValue": {
             "ignoreSourceCodeByRegex": [
+                // Only the keys of the list are read.
+                ".*\\$snoozed\\[ \\$item->get_type\\(\\) \\]\\[ \\$item->get_key\\(\\) \\] = true;.*",
                 // isset() is true for false as well as for true.
                 ".*self::\\$reported\\[ \\$constraint \\] = true.*",
                 ".*\\$chosen\\[ \\$item \\] = true;.*",
@@ -233,6 +403,10 @@
         },
         "CastInt": {
             "ignoreSourceCodeByRegex": [
+                // get_current_blog_id() returns an integer already.
+                ".*return \\$this->is_network\\(\\) \\? \\$this->main_site_id\\(\\) : \\(int\\) get_current_blog_id\\(\\);.*",
+                // An array key.
+                ".*\\$durations\\[ \\(int\\) \\$seconds \\] = \\$label;.*",
                 // A numeric string is compared with a number the same as the integer is.
                 ".*\\$count >= \\(int\\) \\$field\\['min'\\].*",
                 // min() of halves: a float with no seconds fraction is compared the same as the integer.
@@ -262,6 +436,8 @@
                 "WPUN\\Update_Checker::active_plugins"
             ],
             "ignoreSourceCodeByRegex": [
+                // The same: the keys of the list are not read.
+                ".*return array_values\\( array_unique\\( \\$active \\) \\);.*",
                 // The misconfigured keys are all different, and are listed from 0.
                 "\\s*array_values\\( array_unique\\( \\$bad \\) \\),",
                 "\\$items = array_values\\( array_filter\\( \\$items, array\\( \\$this, 'should_notify' \\) \\) \\);"
@@ -269,6 +445,8 @@
         },
         "UnwrapTrim": {
             "ignoreSourceCodeByRegex": [
+                // Notification_Item trims the versions already.
+                ".*preg_match\\( '/\\^\\\\d\\+\\(\\\\\\.\\\\d\\+\\)\\*/', trim\\( \\$version \\), \\$matches \\).*",
                 // The mailer skips a blank recipient.
                 ".*'' !== trim\\( \\$address \\) && 1 !== preg_match.*",
                 // sanitize_text_field() and sanitize_email() already trim.
@@ -311,6 +489,8 @@
         },
         "ArrayItemRemoval": {
             "ignoreSourceCodeByRegex": [
+                // The name only goes into the error message, and clean() keeps the result without it.
+                ".*call_user_func\\( \\$handler\\['sanitize'\\], \\$value, \\$schema \\+ array\\( 'name' => \\$name \\) \\).*",
                 // Enum_Field::sanitize() does not read the type of the schema it is given.
                 "'type'\\s+=> 'enum',",
                 // preg_split() with a pattern that is fine never returns false.
@@ -329,6 +509,8 @@
         },
         "LogicalAnd": {
             "ignoreSourceCodeByRegex": [
+                // An empty version is never lower than the site's, so the comparison is false on its own.
+                ".*version_compare\\( wp_get_wp_version\\(\\), \\$requires_wp, '<' \\).*",
                 // WordPress always defines WP_DEBUG.
                 ".*defined\\( 'WP_DEBUG' \\) && WP_DEBUG.*",
                 // A header line that is not text is dropped by wp_mail() as well.
@@ -373,6 +555,8 @@
         },
         "PregMatchRemoveFlags": {
             "ignoreSourceCodeByRegex": [
+                // Item_Types::exists() checks the same pattern, so the type is refused there.
+                ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*",
                 // The D flag stops a trailing newline matching, and the constraint was trimmed before this.
                 ".*preg_match\\( '/\\^\\(.*",
                 // The length was cleaned by sanitize_text_field(), which takes a line break off the end.
@@ -387,6 +571,12 @@
         },
         "AssignCoalesce": {
             "ignoreSourceCodeByRegex": [
+                // The schemas are the same each time: only the cost of building them is saved.
+                ".*\\$schemas \\?\\?= \\$this->schemas\\(\\);.*",
+                // Only the built-in types are in the list before this, so an add-on type is never there.
+                ".*\\$checked\\[ \\$type \\] \\?\\?= array\\(\\);.*",
+                // The read is only repeated for the same type.
+                ".*\\$installed\\[ \\$type \\] \\?\\?= \\$collector->installed\\( \\$type \\);.*",
                 // The key is not set by the checks before it: they key every error by its field.
                 ".*\\$errors\\[''\\] \\?\\?= __\\( 'The settings are not valid\\.'.*"
             ]

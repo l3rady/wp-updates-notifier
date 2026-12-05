@@ -464,4 +464,49 @@ class Test_Item_Resolved extends WPUN_Test_Case {
 		$this->assertCount( 0, $calls );
 		$this->assertSame( array(), $this->channel_notified()['php'] ?? array() );
 	}
+
+	/**
+	 * Of two notified plugins, only the one that is gone is resolved.
+	 */
+	public function test_only_what_is_gone_is_resolved() {
+		$calls = &$this->record();
+		// The update still waiting is at a version that is installed already, as one that was installed late would be.
+		$this->set_updates(
+			null,
+			array(
+				self::PLUGIN => array( 'new_version' => '2.0' ),
+				'hello.php'  => array( 'new_version' => '1.0' ),
+			)
+		);
+		sc_wpun()->update_checker()->do_update_check();
+
+		$this->fixture_plugin( self::PLUGIN, '2.0', 'Resolved Fixture' );
+		$this->set_updates( null, array( 'hello.php' => array( 'new_version' => '1.0' ) ) );
+		sc_wpun()->update_checker()->do_update_check();
+
+		$this->assertCount( 1, $calls );
+		$this->assertSame( self::PLUGIN, $calls[0][0]->get_key() );
+	}
+
+	/**
+	 * An item that is gone from the update data but not installed is skipped, and the ones after it are still resolved.
+	 */
+	public function test_an_item_not_installed_does_not_stop_the_resolution_of_the_next() {
+		$calls = &$this->record();
+		$this->fixture_plugin( 'wpun-a-fixture/wpun-a-fixture.php', '1.0', 'AAA Fixture' ); // Sorts before Hello Dolly.
+		$this->set_updates(
+			null,
+			array(
+				'wpun-a-fixture/wpun-a-fixture.php' => array( 'new_version' => '2.0' ),
+				'hello.php'                         => array( 'new_version' => '1.0' ),
+			)
+		);
+		sc_wpun()->update_checker()->do_update_check();
+		$this->assertSame( array( 'wpun-a-fixture/wpun-a-fixture.php', 'hello.php' ), array_keys( $this->channel_notified()['plugin'] ) );
+
+		$this->check_nothing_pending();
+
+		$this->assertCount( 1, $calls );
+		$this->assertSame( 'hello.php', $calls[0][0]->get_key() );
+	}
 }

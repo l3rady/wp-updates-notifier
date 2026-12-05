@@ -635,4 +635,63 @@ class Test_Settings_Upgrade extends WPUN_Test_Case {
 	public function test_an_unknown_setting_has_no_external_source() {
 		$this->assertNull( sc_wpun()->settings()->external_source( 'unknown_setting' ) );
 	}
+
+	/**
+	 * Settings made with a context read and write through it.
+	 */
+	public function test_settings_read_through_the_context_they_are_given() {
+		$context  = new class() extends \WPUN\Network_Context {
+			/**
+			 * Stored settings of its own.
+			 *
+			 * @param string $name Option name.
+			 * @return mixed
+			 */
+			public function read( string $name ) {
+				return 'sc_wpun_settings' === $name ? array( 'frequency' => 'weekly' ) : false;
+			}
+		};
+		$settings = new \WPUN\Settings( sc_wpun()->state(), sc_wpun()->channel_store(), sc_wpun()->config(), $context );
+
+		$this->assertSame( 'weekly', $settings->get()['frequency'] );
+	}
+
+	/**
+	 * The upgrade does not copy from the main site while the network has options of its own, whichever it has.
+	 *
+	 * A single site has no main site to copy from: reading one would be an error.
+	 */
+	public function test_a_network_with_options_does_not_look_for_a_main_site() {
+		$context  = new class() extends \WPUN\Network_Context {
+			/**
+			 * Network mode.
+			 *
+			 * @return bool
+			 */
+			public function is_network(): bool {
+				return true;
+			}
+		};
+		$settings = new \WPUN\Settings( sc_wpun()->state(), sc_wpun()->channel_store(), sc_wpun()->config(), $context );
+
+		$options = array( 'sc_wpun_settings' => sc_wpun()->settings()->default_settings() );
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_settings_ver' );
+		sc_wpun()->network_context()->update_option( 'sc_wpun_settings', $options['sc_wpun_settings'] );
+
+		$settings->maybe_upgrade();
+
+		$this->assertSame( \WPUN\Settings::OPT_VERSION, sc_wpun()->network_context()->get_option( 'sc_wpun_settings_ver' ) );
+	}
+
+	/**
+	 * A run state that is not an array is left alone by the upgrade.
+	 */
+	public function test_the_upgrade_leaves_a_run_state_that_is_not_an_array() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_settings_ver' );
+		sc_wpun()->network_context()->update_option( 'sc_wpun_state', 'junk' );
+
+		sc_wpun()->settings()->maybe_upgrade();
+
+		$this->assertSame( 'junk', sc_wpun()->network_context()->get_option( 'sc_wpun_state' ) );
+	}
 }
