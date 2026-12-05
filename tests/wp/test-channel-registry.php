@@ -170,6 +170,28 @@ class Test_Channel_Registry extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The snapshot holds the registered channels and the records of refused and replaced ones, after the registration action ran.
+	 */
+	public function test_the_snapshot_holds_everything_the_registry_has() {
+		$registry = new Channel_Registry();
+		$late     = new Test_Channel( 'late' );
+		add_action(
+			'sc_wpun_register_channels',
+			static function ( $received ) use ( $late ) {
+				$received->register( $late );
+			}
+		);
+
+		$snapshot = $registry->snapshot();
+
+		$this->assertSame( array( 'channels', 'rejected', 'replaced', 'refused_replacements' ), array_keys( $snapshot ) );
+		$this->assertSame( array( 'late' => $late ), $snapshot['channels'] );
+		$this->assertSame( array(), $snapshot['rejected'] );
+		$this->assertSame( array(), $snapshot['replaced'] );
+		$this->assertSame( array(), $snapshot['refused_replacements'] );
+	}
+
+	/**
 	 * The helper registers on the plugin's registry.
 	 */
 	public function test_helper_registers_on_the_plugin_registry() {

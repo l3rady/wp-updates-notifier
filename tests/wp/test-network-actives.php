@@ -119,6 +119,18 @@ class Test_Network_Actives extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A network with no site to read has only what is active for the whole network.
+	 */
+	public function test_a_network_with_no_site_to_read_has_the_network_actives_only() {
+		add_filter( 'sites_pre_query', static fn() => array() );
+
+		$actives = ( new Network_Actives() )->collect();
+
+		$this->assertSame( array( plugin_basename( SC_WPUN_FILE ) ), $actives['plugins'] );
+		$this->assertSame( array(), $actives['themes'] );
+	}
+
+	/**
 	 * A site whose options cannot be read makes everything installed count, rather than miss an update.
 	 */
 	public function test_a_failed_read_counts_everything() {

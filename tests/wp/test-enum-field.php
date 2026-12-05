@@ -583,4 +583,29 @@ class Test_Enum_Field extends WPUN_Test_Case {
 	public function test_keys_of_a_schema_without_options() {
 		$this->assertSame( array(), Enum_Field::keys( array() ) );
 	}
+
+	/**
+	 * A notice for an unknown display is told once for each set of choices it is about, and not for another one.
+	 */
+	public function test_unknown_displays_are_told_once_for_each_field() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Enum_Field::normalise' );
+		$told     = array();
+		$listener = static function ( $function_name, $message ) use ( &$told ) {
+			$told[] = $message;
+		};
+		add_action( 'doing_it_wrong_run', $listener, 10, 2 );
+
+		foreach ( array( 2, 3, 2, 3 ) as $count ) {
+			Enum_Field::normalise(
+				array(
+					'type'    => 'enum',
+					'display' => 'dropdown',
+					'options' => $this->options( $count ),
+				)
+			);
+		}
+		remove_action( 'doing_it_wrong_run', $listener, 10 );
+
+		$this->assertCount( 2, $told );
+	}
 }

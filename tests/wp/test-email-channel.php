@@ -900,4 +900,100 @@ class Test_Email_Channel extends WPUN_Test_Case {
 			$this->assertSame( $expected[ $key ], $panels['deliverability'][ $key ] );
 		}
 	}
+
+	// Exact values.
+
+	/**
+	 * The preview lists the recipients, the subject and the body, each under its name.
+	 */
+	public function test_the_preview_markup() {
+		$html = $this->channel->get_form_panels( $this->instance( array( 'subject_prefix' => '' ) ) )['preview']['content'];
+
+		$this->assertStringStartsWith( '<dl class="sc-wpun-preview"><dt>To</dt><dd>ops@example.org</dd><dt>Subject</dt><dd>', $html );
+		$this->assertMatchesRegularExpression( '#</dd><dt>Subject</dt><dd>[^<]+</dd><dt>Body</dt><dd><pre>.+</pre></dd></dl>$#Ds', $html );
+
+		$none = $this->channel->get_form_panels( new Channel_Instance( 'email', 'email', 'Email', true, array( 'to' => '' ) ) )['preview']['content'];
+		$this->assertStringContainsString( '<dt>To</dt><dd>No recipients set yet.</dd>', $none );
+
+		$html_format = $this->channel->get_form_panels( $this->instance( array( 'format' => 'html' ) ) )['preview']['content'];
+		$this->assertStringContainsString( '</dd><dt>Body (HTML source)</dt><dd><pre>&lt;p&gt;There are updates', $html_format );
+	}
+
+	/**
+	 * The HTML document is laid out on lines: the head, then the body between its tags.
+	 */
+	public function test_the_html_document_layout() {
+		$this->channel->send( $this->notification(), $this->instance( array( 'format' => 'html' ) ) );
+		$body = str_replace( "\r\n", "\n", $this->sent_mail()->body );
+
+		$this->assertStringContainsString( "<!DOCTYPE html>\n<html lang=\"en-US\" dir=\"ltr\">\n<head><meta charset=\"", $body );
+		$this->assertStringContainsString( "</title></head>\n<body>\n<", $body );
+		$this->assertStringEndsWith( ">\n</body>\n</html>\n", $body );
+	}
+
+	/**
+	 * A content filter that returns something that is not text still gives a body of text.
+	 */
+	public function test_a_content_filter_that_returns_a_number_gives_a_text_body() {
+		add_filter(
+			'sc_wpun_email_content',
+			static function () {
+				return 42;
+			}
+		);
+
+		$this->channel->send( $this->notification(), $this->instance() );
+
+		$this->assertStringContainsString( '42', $this->sent_mail()->body );
+		$html = $this->channel->get_form_panels( $this->instance() )['preview']['content'];
+		$this->assertStringContainsString( '<pre>42</pre>', $html );
+	}
+
+	/**
+	 * The recipients wp_mail() gets are those of a filter that are text, not blank and in one line, without the spaces around them.
+	 */
+	public function test_the_recipients_of_the_filter_are_clean_text() {
+		add_filter(
+			'sc_wpun_channel_payload',
+			static function ( $payload ) {
+				$payload['to'] = array( '', '   ', 5, array( 'a@example.org' ), "evil@example.org\nBcc: x@example.org", "bad@example.org\r", '  good@example.org ' );
+				return $payload;
+			}
+		);
+		$to = null;
+		add_filter(
+			'pre_wp_mail',
+			static function ( $pre, $atts ) use ( &$to ) {
+				$to = $atts['to'];
+				return true;
+			},
+			10,
+			2
+		);
+
+		$result = $this->channel->send( $this->notification(), $this->instance() );
+
+		$this->assertTrue( $result->is_success() );
+		$this->assertSame( array( 'good@example.org' ), $to );
+	}
+
+	/**
+	 * A format saved with spaces around it is still the format.
+	 */
+	public function test_the_format_is_read_without_spaces() {
+		$this->channel->send( $this->notification(), $this->instance( array( 'format' => ' html ' ) ) );
+
+		$this->assertStringStartsWith( 'text/html', $this->mailer()->ContentType );
+	}
+
+	/**
+	 * The recipients, the sender, the reply address and the prefix can come from outside the form.
+	 */
+	public function test_the_fields_that_may_come_from_outside() {
+		$fields = $this->channel->get_fields();
+
+		foreach ( array( 'to', 'from', 'reply_to', 'subject_prefix' ) as $name ) {
+			$this->assertTrue( $fields[ $name ]['show_external'], $name );
+		}
+	}
 }

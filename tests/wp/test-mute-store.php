@@ -122,23 +122,49 @@ class Test_Mute_Store extends WPUN_Test_Case {
 	 */
 	public function data_invalid() {
 		return array(
-			'bad type'    => array(
+			'bad type'                          => array(
 				array(
 					'type' => 'Plug in',
 					'key'  => 'a',
 				),
 			),
-			'no key'      => array(
+			'no key'                            => array(
 				array(
 					'type' => 'plugin',
 					'key'  => '',
 				),
 			),
-			'empty until' => array(
+			'empty until'                       => array(
 				array(
 					'type'  => 'plugin',
 					'key'   => 'a',
 					'until' => '',
+				),
+			),
+			'no type'                           => array( array( 'key' => 'a' ) ),
+			'number type'                       => array(
+				array(
+					'type' => 5,
+					'key'  => 'a',
+				),
+			),
+			'type ends in a symbol'             => array(
+				array(
+					'type' => 'plug in',
+					'key'  => 'a',
+				),
+			),
+			'no key at all'                     => array( array( 'type' => 'plugin' ) ),
+			'number key'                        => array(
+				array(
+					'type' => 'plugin',
+					'key'  => 5,
+				),
+			),
+			'type with a line break at the end' => array(
+				array(
+					'type' => "plugin\n",
+					'key'  => 'a',
 				),
 			),
 		);
@@ -274,6 +300,24 @@ class Test_Mute_Store extends WPUN_Test_Case {
 		$this->assertSame( 100, $all[0]->get_time() );
 		$this->assertSame( 3, $all[0]->get_user_id() );
 		$this->assertFalse( $all[0]->is_from_code() );
+	}
+
+	/**
+	 * A version stored as a number, as a JSON round trip can leave it, is read as the text of that version.
+	 */
+	public function test_a_numeric_until_is_read_as_text() {
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'int/int.php'     => array( 'until' => 2 ),
+					'float/float.php' => array( 'until' => 1.5 ),
+				),
+			)
+		);
+
+		$this->assertSame( '2', sc_wpun_mutes()->get( 'plugin', 'int/int.php' )->get_until() );
+		$this->assertSame( '1.5', sc_wpun_mutes()->get( 'plugin', 'float/float.php' )->get_until() );
 	}
 
 	/**
@@ -545,6 +589,21 @@ class Test_Mute_Store extends WPUN_Test_Case {
 	}
 
 	/**
+	 * Anything but true from the pre-unmute filter refuses, with a message of its own.
+	 */
+	public function test_pre_unmute_refuses_with_anything_but_true() {
+		sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+		add_filter( 'sc_wpun_pre_unmute', '__return_false' );
+
+		$result = sc_wpun_mutes()->unmute( 'plugin', 'a/a.php' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'sc_wpun_unmute_refused', $result->get_error_code() );
+		$this->assertSame( 'Removing the mute was refused.', $result->get_error_message() );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'a/a.php' ) );
+	}
+
+	/**
 	 * A skip mute is hidden once a newer version is offered, and pruned on the next write.
 	 */
 	public function test_an_ended_skip_mute_is_hidden_and_pruned() {
@@ -638,6 +697,20 @@ class Test_Mute_Store extends WPUN_Test_Case {
 		$this->assertSame( 'deleted', $unmuted[0][1] );
 		$this->assertSame( 'a/a.php', $unmuted[0][0]->get_key() );
 		$this->assertCount( 0, $pre );
+	}
+
+	/**
+	 * Deleting a plugin or theme that was never muted changes nothing and announces nothing.
+	 */
+	public function test_deleting_something_never_muted_changes_nothing() {
+		sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+		$unmuted = &$this->record( 'sc_wpun_item_unmuted' );
+
+		do_action( 'deleted_plugin', 'other/other.php', true );
+		do_action( 'deleted_theme', 'other-theme', true );
+
+		$this->assertCount( 1, sc_wpun_mutes()->all() );
+		$this->assertCount( 0, $unmuted );
 	}
 
 	// Snoozes (#346).
@@ -916,5 +989,288 @@ class Test_Mute_Store extends WPUN_Test_Case {
 		$this->assertSame( 'cli', $copy->get_source() );
 		$this->assertTrue( $copy->is_from_code() );
 		$this->assertSame( '2.0', $copy->get_until() );
+	}
+
+	/**
+	 * The time and the user are whole numbers, never below zero, and 0 when missing or not a number.
+	 */
+	public function test_time_and_user_are_whole_numbers_from_zero() {
+		$read = function ( array $data ) {
+			return $this->run_failing_on_deprecation(
+				static function () use ( $data ) {
+					$mute = new Mute(
+						array(
+							'type' => 'plugin',
+							'key'  => 'a',
+						) + $data
+					); // phpcs:ignore WordPress.Arrays.MultipleStatementAlignment
+					return array( $mute->get_time(), $mute->get_user_id() );
+				}
+			);
+		};
+
+		$this->assertSame( array( 0, 0 ), $read( array() ), 'Missing.' );
+		$this->assertSame(
+			array( 0, 0 ),
+			$read(
+				array(
+					'time' => 'soon',
+					'user' => 'me',
+				)
+			),
+			'Not numbers.'
+		);
+		$this->assertSame(
+			array( 0, 0 ),
+			$read(
+				array(
+					'time' => -5,
+					'user' => -3,
+				)
+			),
+			'Below zero.'
+		);
+		$this->assertSame(
+			array( 12, 7 ),
+			$read(
+				array(
+					'time' => '12.9',
+					'user' => 7.9,
+				)
+			),
+			'A fraction is cut.'
+		);
+		$this->assertSame(
+			array( 1700000000, 4 ),
+			$read(
+				array(
+					'time' => '1700000000',
+					'user' => '4',
+				)
+			)
+		);
+	}
+
+	/**
+	 * A stored mute with no time and no user has 0 for both.
+	 */
+	public function test_a_stored_mute_without_time_and_user_has_zero() {
+		sc_wpun()->network_context()->update_option( 'sc_wpun_muted', array( 'plugin' => array( 'a/a.php' => array( 'until' => null ) ) ) );
+
+		$mute = sc_wpun_mutes()->get( 'plugin', 'a/a.php' );
+
+		$this->assertSame( 0, $mute->get_time() );
+		$this->assertSame( 0, $mute->get_user_id() );
+	}
+
+	/**
+	 * Junk in the option, before a good mute, does not stop the mutes after it from being read.
+	 */
+	public function test_junk_in_the_option_does_not_hide_the_mutes_after_it() {
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'core'   => array( 'core' => array( 'until' => null ) ),
+				'plugin' => array(
+					'junk/junk.php' => 'junk',
+					'empty/e.php'   => array( 'until' => '' ),
+					'ok/ok.php'     => array( 'until' => null ),
+				),
+			)
+		);
+
+		$all = sc_wpun_mutes()->all();
+
+		$this->assertCount( 1, $all );
+		$this->assertSame( 'ok/ok.php', $all[0]->get_key() );
+	}
+
+	/**
+	 * Values a filter adds that are not mutes, or are for core or an unknown type, do not stop the mutes after them.
+	 */
+	public function test_code_mutes_after_a_dropped_value_are_kept() {
+		add_filter(
+			'sc_wpun_mutes',
+			function ( $mutes ) {
+				$mutes[] = 'junk';
+				$mutes[] = new Mute(
+					array(
+						'type' => 'core',
+						'key'  => 'core',
+					)
+				);
+				$mutes[] = new Mute(
+					array(
+						'type' => 'nonsense',
+						'key'  => 'x',
+					)
+				);
+				$mutes[] = new Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'code/code.php',
+					)
+				);
+				return $mutes;
+			}
+		);
+
+		$all = sc_wpun_mutes()->all();
+
+		$this->assertCount( 1, $all );
+		$this->assertSame( 'code/code.php', $all[0]->get_key() );
+	}
+
+	/**
+	 * The filter is given the stored mutes as a list.
+	 */
+	public function test_the_filter_gets_the_stored_mutes_as_a_list() {
+		sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+		sc_wpun_mutes()->mute( 'plugin', 'b/b.php' );
+		$seen = null;
+		add_filter(
+			'sc_wpun_mutes',
+			function ( $mutes ) use ( &$seen ) {
+				$seen = $mutes;
+				return $mutes;
+			}
+		);
+
+		sc_wpun_mutes()->all();
+
+		$this->assertSame( array( 0, 1 ), array_keys( $seen ) );
+	}
+
+	/**
+	 * Two types whose names run into the key of the other are still two mutes.
+	 */
+	public function test_items_of_two_types_with_joined_names_that_match_are_two_mutes() {
+		add_filter(
+			'sc_wpun_item_types',
+			function ( $types ) {
+				$types['pluginx'] = 'Plugin X';
+				return $types;
+			}
+		);
+
+		sc_wpun_mutes()->mute( 'plugin', 'xa' );
+		sc_wpun_mutes()->mute( 'pluginx', 'a' );
+		sc_wpun_mutes()->mute( 'theme', 'same' );
+		sc_wpun_mutes()->mute( 'plugin', 'same' );
+
+		$this->assertCount( 4, sc_wpun_mutes()->all() );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'xa' ) );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'pluginx', 'a' ) );
+	}
+
+	/**
+	 * Each refusal says why, with its own code.
+	 */
+	public function test_refusals_have_their_own_codes() {
+		$store = sc_wpun_mutes();
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+		add_filter(
+			'sc_wpun_mutes',
+			static function ( $mutes ) {
+				$mutes[] = new Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'code/code.php',
+					)
+				);
+				return $mutes;
+			}
+		);
+
+		$this->assertSame( 'sc_wpun_mute_unknown_type', $store->mute( 'nonsense', 'x' )->get_error_code() );
+		$this->assertSame( 'sc_wpun_mute_empty_key', $store->mute( 'plugin', '' )->get_error_code() );
+		$this->assertSame( 'sc_wpun_mute_empty_version', $store->mute( 'plugin', 'a/a.php', '' )->get_error_code() );
+		$this->assertSame( 'sc_wpun_mute_from_code', $store->mute( 'plugin', 'code/code.php' )->get_error_code() );
+		$this->assertSame( 'sc_wpun_mute_expired', $store->mute( 'plugin', 'a/a.php', null, 'cli', time() - 5 )->get_error_code() );
+	}
+
+	/**
+	 * An end time that is now or past is refused before the filter can change the mute.
+	 */
+	public function test_an_end_time_now_or_past_is_refused_before_the_filter() {
+		add_filter(
+			'sc_wpun_pre_mute',
+			static function () {
+				return new Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'a/a.php',
+					)
+				);
+			}
+		);
+
+		foreach ( array( time(), time() - 100 ) as $expires ) {
+			$result = sc_wpun_mutes()->mute( 'plugin', 'a/a.php', null, 'cli', $expires );
+			$this->assertWPError( $result );
+			$this->assertSame( 'sc_wpun_mute_expired', $result->get_error_code() );
+		}
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'a/a.php' ) );
+	}
+
+	/**
+	 * What the pre-mute filter returns is stored as a mute of this site, whatever it says about its origin.
+	 */
+	public function test_a_mute_from_the_filter_is_not_marked_as_from_code() {
+		add_filter(
+			'sc_wpun_pre_mute',
+			static function () {
+				return new Mute(
+					array(
+						'type'      => 'plugin',
+						'key'       => 'a/a.php',
+						'from_code' => true,
+					)
+				);
+			}
+		);
+
+		$mute = sc_wpun_mutes()->mute( 'plugin', 'a/a.php' );
+
+		$this->assertFalse( $mute->is_from_code() );
+		$this->assertTrue( sc_wpun_mutes()->unmute( 'plugin', 'a/a.php' ), 'It can be removed again.' );
+	}
+
+	/**
+	 * A store made with a context reads that context's option.
+	 */
+	public function test_the_store_reads_through_the_context_it_is_given() {
+		$context = new class() extends \WPUN\Network_Context {
+			/**
+			 * A stored option of its own.
+			 *
+			 * @param string $name Option name.
+			 * @return mixed
+			 */
+			public function read( string $name ) {
+				return array( 'plugin' => array( 'ctx/ctx.php' => array( 'until' => null ) ) );
+			}
+		};
+
+		$all = ( new Mute_Store( $context ) )->all();
+
+		$this->assertCount( 1, $all );
+		$this->assertSame( 'ctx/ctx.php', $all[0]->get_key() );
+	}
+
+	/**
+	 * Lengths whose seconds are text that only looks like a whole number are dropped.
+	 */
+	public function test_snooze_lengths_that_are_not_whole_numbers_are_dropped() {
+		add_filter(
+			'sc_wpun_snooze_durations',
+			function ( $durations ) {
+				$durations['1.5'] = 'fraction';
+				$durations[' 7']  = 'space';
+				return $durations;
+			}
+		);
+
+		$this->assertSame( array( DAY_IN_SECONDS, WEEK_IN_SECONDS, 30 * DAY_IN_SECONDS ), array_keys( Mute_Store::snooze_durations() ) );
 	}
 }

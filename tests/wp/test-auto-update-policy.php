@@ -387,4 +387,122 @@ class Test_Auto_Update_Policy extends WPUN_Test_Case {
 	public function test_other_types_are_off() {
 		$this->assertFalse( $this->policy->is_on( 'php', 'php', (object) array(), '9' ) );
 	}
+
+	/**
+	 * An answer from a filter that is not a bool is read as one, and never stops the check.
+	 */
+	public function test_an_answer_that_is_not_a_bool_is_read_as_one() {
+		update_site_option( 'auto_update_plugins', array( 'hello.php' ) );
+
+		add_filter( 'sc_wpun_auto_update_enabled', '__return_null' );
+		$this->assertFalse( $this->plugin_on() );
+		remove_all_filters( 'sc_wpun_auto_update_enabled' );
+
+		add_filter( 'sc_wpun_auto_update_enabled', static fn() => array( 'yes' ) );
+		$this->assertTrue( $this->plugin_on() );
+		remove_all_filters( 'sc_wpun_auto_update_enabled' );
+
+		add_filter( 'auto_update_plugin', '__return_null', 20 );
+		$this->assertFalse( $this->plugin_on() );
+		remove_all_filters( 'auto_update_plugin' );
+
+		add_filter( 'auto_update_theme', static fn() => array( 'yes' ), 20 );
+		$this->assertTrue( $this->theme_on() );
+		remove_all_filters( 'auto_update_theme' );
+
+		add_filter( 'auto_update_core', '__return_null', 20 );
+		$this->assertFalse( $this->core_on( $this->minor() ) );
+	}
+
+	/**
+	 * Core's filters are told which plugin or theme the update is for, as they are for an update in the transient.
+	 */
+	public function test_core_filters_are_told_which_item() {
+		$seen = array();
+		foreach ( array( 'plugin', 'theme' ) as $type ) {
+			add_filter(
+				'auto_update_' . $type,
+				static function ( $update, $item ) use ( &$seen, $type ) {
+					$seen[ $type ] = $item;
+					return $update;
+				},
+				10,
+				2
+			);
+		}
+
+		$this->plugin_on( array( 'plugin' => 'someone-else.php' ) );
+		$this->theme_on();
+
+		$this->assertSame( 'hello.php', $seen['plugin']->plugin, 'The key of the item, over what the entry says.' );
+		$this->assertSame( '9.9.9', $seen['plugin']->new_version, 'The rest of the entry is kept.' );
+		$this->assertSame( 'twentytwentyfive', $seen['theme']->theme );
+	}
+
+	/**
+	 * A site option that is not a list is read as one, and breaks nothing.
+	 */
+	public function test_a_site_option_that_is_not_a_list_is_read_as_one() {
+		update_site_option( 'auto_update_plugins', 'junk' );
+		update_site_option( 'auto_update_themes', 5 );
+
+		$this->assertFalse( $this->plugin_on() );
+		$this->assertFalse( $this->theme_on() );
+
+		update_site_option( 'auto_update_plugins', 'hello.php' );
+		$this->assertTrue( $this->plugin_on(), 'A single name is a list of one.' );
+	}
+
+	/**
+	 * A plugin is checked for a version control checkout where plugins live, and a theme where themes live.
+	 */
+	public function test_the_checkout_check_looks_where_the_item_lives() {
+		$contexts = array();
+		add_filter(
+			'automatic_updates_is_vcs_checkout',
+			static function ( $checkout, $context ) use ( &$contexts ) {
+				$contexts[] = $context;
+				return $checkout;
+			},
+			10,
+			2
+		);
+
+		$this->plugin_on();
+		$this->assertSame( array( WP_PLUGIN_DIR ), $contexts );
+
+		$contexts = array();
+		$this->theme_on();
+		$this->assertSame( array( get_theme_root( 'twentytwentyfive' ) ), $contexts );
+		$this->assertNotSame( WP_PLUGIN_DIR, $contexts[0] );
+	}
+
+	/**
+	 * An item of another type is off even when a filter of its own would turn it on.
+	 */
+	public function test_another_type_is_off_whatever_its_filter_says() {
+		add_filter( 'auto_update_translation', '__return_true', 20 );
+		add_filter( 'auto_update_php', '__return_true', 20 );
+
+		$this->assertFalse( $this->policy->is_on( 'translation', 'nl_NL', (object) array( 'autoupdate' => true ), '9' ) );
+		$this->assertFalse( $this->policy->is_on( 'php', 'php', (object) array( 'autoupdate' => true ), '9' ) );
+	}
+
+	/**
+	 * Where WordPress has not loaded its update classes (WP-Cron), the policy loads them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_it_loads_the_files_of_the_updater_itself() {
+		if ( class_exists( 'WP_Automatic_Updater', false ) || class_exists( 'Core_Upgrader', false ) ) {
+			$this->markTestSkipped( 'This process already has the update classes loaded.' );
+		}
+
+		( new Auto_Update_Policy() )->blocked_reason();
+
+		$this->assertTrue( class_exists( 'WP_Upgrader', false ) );
+		$this->assertTrue( class_exists( 'WP_Automatic_Updater', false ) );
+		$this->assertTrue( class_exists( 'Core_Upgrader', false ) );
+	}
 }

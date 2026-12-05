@@ -522,6 +522,26 @@ class Test_Deferred_Result extends WPUN_Test_Case {
 		$this->assertNull( $this->held_until() );
 	}
 
+	/**
+	 * A test send that a hold would have stopped, to a channel that itself holds back, gets the channel's answer as it is, and stores nothing.
+	 */
+	public function test_a_test_send_to_a_channel_that_holds_is_not_noted() {
+		$this->add();
+		add_filter(
+			'sc_wpun_pre_send',
+			static function () {
+				return Delivery_Result::deferred( time() + 1800, 'Closed.' );
+			}
+		);
+
+		$result = sc_wpun()->dispatcher()->send_one( $this->notification( true ), sc_wpun_channels()->get( 'a' ) );
+
+		$this->assertSame( 1, $this->calls(), 'The channel is called: a test is never held back.' );
+		$this->assertTrue( $result->is_deferred() );
+		$this->assertSame( 'Held back.', $result->get_message(), 'The hold of the filter adds nothing to it.' );
+		$this->assertNull( $this->held_until() );
+	}
+
 	// Display.
 
 	/**

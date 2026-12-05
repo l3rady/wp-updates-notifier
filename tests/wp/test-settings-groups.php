@@ -1355,9 +1355,239 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 		$section = $info[ Site_Health::SECTION . '-infog' ];
 		$this->assertSame( 'Info group', $section['label'] );
 		$this->assertSame( 'from-constant (constant SC_WPUN_SETTING_INFOG__NAME)', $section['fields']['name']['value'] );
+		$this->assertSame( 'name', $section['fields']['name']['label'] );
+		$this->assertSame( 'token', $section['fields']['token']['label'] );
 		$this->assertSame( 'set (database)', $section['fields']['token']['value'] );
 		$this->assertSame( 'yes (default)', $section['fields']['enabled']['value'] );
 		$this->assertStringNotContainsString( self::SECRET, wp_json_encode( $info ) );
 		$this->assertArrayHasKey( Site_Health::SECTION, $info );
+	}
+
+	/**
+	 * The messages to the developer from the registration function, in order.
+	 *
+	 * @return array Reference to the messages.
+	 */
+	private function &registration_messages() {
+		$messages = array();
+		add_action(
+			'doing_it_wrong_run',
+			static function ( $function_name, $message ) use ( &$messages ) {
+				if ( 'sc_wpun_register_settings_group' === $function_name ) {
+					$messages[] = $message;
+				}
+			},
+			10,
+			2
+		);
+
+		return $messages;
+	}
+
+	/**
+	 * A context that notes the options it writes, and stores them nowhere.
+	 *
+	 * @param array $written Filled with the names of the options written.
+	 * @return \WPUN\Network_Context
+	 */
+	private function writing_context( array &$written ) {
+		return new class( $written ) extends \WPUN\Network_Context {
+			/**
+			 * The names written.
+			 *
+			 * @var array
+			 */
+			private $written;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param array $written Filled with the names.
+			 */
+			public function __construct( array &$written ) {
+				$this->written =& $written;
+			}
+
+			/**
+			 * Note the write.
+			 *
+			 * @param string    $name     Name.
+			 * @param mixed     $value    Value.
+			 * @param bool|null $autoload Autoload.
+			 * @return bool
+			 */
+			public function write( string $name, $value, ?bool $autoload = null ): bool {
+				$this->written[] = $name;
+				return true;
+			}
+		};
+	}
+
+	/**
+	 * The groups store through the context they are given.
+	 */
+	public function test_groups_store_through_the_context_they_are_given() {
+		$written = array();
+		$groups  = new Settings_Groups( sc_wpun()->config(), sc_wpun()->channels(), sc_wpun()->settings(), $this->writing_context( $written ) );
+		$this->set_groups( $groups );
+		$this->register( 'acme', $this->text_fields() );
+
+		$groups->save( 'acme', array( 'name' => 'x' ) );
+
+		$this->assertSame( array( 'sc_wpun_settings_acme' ), $written );
+		$this->assertFalse( get_option( 'sc_wpun_settings_acme' ) );
+	}
+
+	/**
+	 * Which settings are the plugin's own.
+	 */
+	public function test_which_names_are_the_plugins_settings() {
+		$this->assertTrue( Settings_Groups::is_plugin_setting( 'frequency' ) );
+		$this->assertTrue( Settings_Groups::is_plugin_setting( 'show_about' ) );
+		$this->assertFalse( Settings_Groups::is_plugin_setting( 'enabled' ) );
+	}
+
+	/**
+	 * Saving a group that no code has asked about yet still finds it.
+	 */
+	public function test_saving_loads_the_groups_first() {
+		add_action(
+			'sc_wpun_register_settings',
+			static function () {
+				sc_wpun_register_settings_group( 'acme', array( 'label' => 'Acme' ), array( 'name' => array( 'type' => 'text' ) ) );
+			}
+		);
+
+		$this->assertTrue( sc_wpun()->settings_groups()->save( 'acme', array( 'name' => 'x' ) ) );
+		$this->assertSame( array( 'name' => 'x' ), sc_wpun()->network_context()->get_option( 'sc_wpun_settings_acme' ) );
+	}
+
+	/**
+	 * A field that is not stored does not stop the fields after it from being stored.
+	 */
+	public function test_a_code_only_field_does_not_stop_the_saving_of_the_next() {
+		$this->register( 'acme', $this->kill_switch() + array( 'name' => array( 'type' => 'text' ) ) );
+
+		sc_wpun()->settings_groups()->save(
+			'acme',
+			array(
+				'enabled' => false,
+				'name'    => 'kept',
+			)
+		);
+
+		$this->assertSame( array( 'name' => 'kept' ), sc_wpun()->network_context()->get_option( 'sc_wpun_settings_acme' ) );
+	}
+
+	/**
+	 * Registering is only allowed while the action runs: not after it, not after forgetting, not after it threw.
+	 */
+	public function test_registering_is_refused_outside_the_action() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$groups = sc_wpun()->settings_groups();
+		$this->register( 'acme', $this->kill_switch() );
+		$this->assertFalse( $groups->register( 'late', array( 'label' => 'Late' ), $this->kill_switch() ), 'After the action.' );
+
+		$groups->forget();
+		$this->assertFalse( $groups->register( 'late', array( 'label' => 'Late' ), $this->kill_switch() ), 'After forgetting.' );
+	}
+
+	/**
+	 * An action that throws does not leave registering open.
+	 */
+	public function test_an_action_that_throws_does_not_leave_registering_open() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		add_action(
+			'sc_wpun_register_settings',
+			static function () {
+				throw new RuntimeException( 'An add-on failed.' );
+			}
+		);
+		try {
+			sc_wpun_settings_groups();
+			$this->fail( 'The exception should come out.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'An add-on failed.', $e->getMessage() );
+		}
+
+		$this->assertFalse( sc_wpun()->settings_groups()->register( 'late', array( 'label' => 'Late' ), $this->kill_switch() ) );
+	}
+
+	/**
+	 * The first problem is the one told: the id, then a repeat, then the arguments, then the fields.
+	 */
+	public function test_the_first_problem_is_the_one_told() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$messages = &$this->registration_messages();
+		$this->in_action(
+			function () {
+				sc_wpun_register_settings_group( 'acme', array( 'label' => 'Acme' ), $this->kill_switch() );
+				sc_wpun_register_settings_group( 'acme', array(), $this->kill_switch() ); // A repeat, and no label.
+				sc_wpun_register_settings_group( 'other', array(), array( 'Bad Name' => array( 'type' => 'text' ) ) ); // No label, and a bad field.
+				sc_wpun_register_settings_group( 'Bad', array(), array() ); // An id, no label and no field.
+			}
+		);
+
+		$this->assertCount( 3, $messages );
+		$this->assertStringContainsString( 'already registered', $messages[0] );
+		$this->assertStringContainsString( 'label&quot; argument', $messages[1] );
+		$this->assertStringContainsString( 'settings group id has', $messages[2] );
+	}
+
+	/**
+	 * Ids, tab names and field names are matched whole: nothing before, after or on a second line.
+	 */
+	public function test_names_are_matched_whole() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$fields = $this->kill_switch();
+		$tries  = array(
+			'id with a line break'    => array( "acme\n", array(), $fields ),
+			'tab with a space'        => array( 'acme', array( 'tab' => 'my tab' ), $fields ),
+			'tab with a line break'   => array( 'acme', array( 'tab' => "mytab\n" ), $fields ),
+			'field starting upper'    => array( 'acme', array(), array( 'Xyz' => $fields['enabled'] ) ),
+			'field with a space'      => array( 'acme', array(), array( 'ab c' => $fields['enabled'] ) ),
+			'field with a line break' => array( 'acme', array(), array( "ab\n" => $fields['enabled'] ) ),
+		);
+
+		foreach ( $tries as $label => $try ) {
+			$groups = new Settings_Groups( sc_wpun()->config(), sc_wpun()->channels(), sc_wpun()->settings(), sc_wpun()->network_context() );
+			$this->set_groups( $groups );
+			$result = $this->in_action(
+				static function () use ( $try ) {
+					return sc_wpun_register_settings_group( $try[0], $try[1] + array( 'label' => 'Acme' ), $try[2] );
+				}
+			);
+			$this->assertFalse( $result, $label );
+			remove_all_actions( 'sc_wpun_register_settings' );
+		}
+	}
+
+	/**
+	 * Field groups need an id and a label of text.
+	 */
+	public function test_field_groups_need_an_id_and_a_text_label() {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$bad = array(
+			'no id'          => array( '' => array( 'label' => 'X' ) ),
+			'a label number' => array( 'g' => array( 'label' => 5 ) ),
+			'an empty label' => array( 'g' => array( 'label' => '' ) ),
+		);
+
+		foreach ( $bad as $label => $field_groups ) {
+			$groups = new Settings_Groups( sc_wpun()->config(), sc_wpun()->channels(), sc_wpun()->settings(), sc_wpun()->network_context() );
+			$this->set_groups( $groups );
+			$result = $this->in_action(
+				fn() => sc_wpun_register_settings_group(
+					'acme',
+					array(
+						'label'        => 'Acme',
+						'field_groups' => $field_groups,
+					),
+					$this->kill_switch()
+				)
+			);
+			$this->assertFalse( $result, $label );
+			remove_all_actions( 'sc_wpun_register_settings' );
+		}
 	}
 }

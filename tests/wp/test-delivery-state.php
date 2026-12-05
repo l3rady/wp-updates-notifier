@@ -654,4 +654,101 @@ class Test_Delivery_State extends WPUN_Test_Case {
 
 		$this->assertSame( array(), $state['channels']['one']['notified'] );
 	}
+
+	/**
+	 * The state reads the options through the context it is given.
+	 */
+	public function test_the_state_reads_through_the_context_it_is_given() {
+		$context = new class() extends \WPUN\Network_Context {
+			/**
+			 * A stored state of its own.
+			 *
+			 * @param string $name Option name.
+			 * @return mixed
+			 */
+			public function read( string $name ) {
+				return array( 'last_check_time' => 1234 );
+			}
+		};
+
+		$this->assertSame( 1234, ( new \WPUN\State( $context ) )->get()['last_check_time'] );
+	}
+
+	/**
+	 * A hold is until a time in the future: now and the past hold nothing, and a result that is not deferred holds nothing.
+	 */
+	public function test_a_hold_is_only_for_a_time_in_the_future() {
+		$state = sc_wpun()->state();
+
+		$this->assertSame( 0, $state->hold_until( Delivery_Result::deferred( time() ) ), 'Now is not the future.' );
+		$this->assertSame( 0, $state->hold_until( Delivery_Result::deferred( time() - 5 ) ) );
+		$this->assertSame( 0, $state->hold_until( Delivery_Result::success() ) );
+		$future = time() + 100;
+		$this->assertSame( $future, $state->hold_until( Delivery_Result::deferred( $future ) ) );
+	}
+
+	/**
+	 * A deferred result in the past stores no hold, not a hold of 0.
+	 */
+	public function test_a_deferred_result_in_the_past_stores_no_hold() {
+		$this->save_settings();
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_state' );
+
+		sc_wpun()->state()->record_delivery(
+			Delivery_Result::deferred( time() - 5 ),
+			new Notification( 'Site', 'https://example.org', 'https://example.org/wp-admin/update-core.php', array() ),
+			sc_wpun_channels()->get( 'email' )
+		);
+
+		$this->assertArrayNotHasKey( 'held_until', $this->stored_state()['channels']['email'] );
+	}
+
+	/**
+	 * An instance waits until the later of its Retry-After time and its hold, and not at a time that is now or past.
+	 */
+	public function test_an_instance_waits_only_until_a_time_in_the_future() {
+		$state = sc_wpun()->state();
+		$now   = time();
+
+		$this->assertSame( 0, $state->waiting_until( array() ) );
+		$this->assertSame( 0, $state->waiting_until( array( 'retry_at' => $now ) ), 'Now is not the future.' );
+		$this->assertSame( 0, $state->waiting_until( array( 'held_until' => $now - 5 ) ) );
+		$this->assertSame( $now + 60, $state->waiting_until( array( 'retry_at' => (string) ( $now + 60 ) ) ) );
+		$this->assertSame( $now + 60, $this->run_failing_on_deprecation( static fn() => $state->waiting_until( array( 'retry_at' => ( $now + 60 ) . '.7' ) ) ), 'A fraction is cut.' );
+		$this->assertSame( $now + 90, $state->waiting_until( array( 'held_until' => $now + 90 ) ) );
+		$this->assertSame( $now + 90, $this->run_failing_on_deprecation( static fn() => $state->waiting_until( array( 'held_until' => ( $now + 90 ) . '.7' ) ) ), 'A fraction is cut.' );
+	}
+
+	/**
+	 * The kept details of what was notified: a name and a version that are numbers are text, and a time with a fraction is cut.
+	 */
+	public function test_notified_details_that_are_numbers_are_text() {
+		$state = $this->run_failing_on_deprecation(
+			static fn() => sc_wpun()->state()->normalise(
+				array(
+					'channels' => array(
+						'one' => array(
+							'notified'      => array( 'plugin' => array( 'a.php' => '2' ) ),
+							'notified_meta' => array(
+								'plugin' => array(
+									'a.php' => array(
+										'name'            => 7,
+										'current_version' => 5,
+										'time'            => '1700000000.7',
+									),
+								),
+								7        => array( 8 => array( 'name' => 'Numbers' ) ),
+							),
+						),
+					),
+				)
+			)
+		);
+
+		$meta = $state['channels']['one']['notified_meta'];
+		$this->assertSame( '7', $meta['plugin']['a.php']['name'] );
+		$this->assertSame( '5', $meta['plugin']['a.php']['current_version'] );
+		$this->assertSame( 1700000000, $meta['plugin']['a.php']['time'] );
+		$this->assertSame( 'Numbers', $meta[7][8]['name'] );
+	}
 }

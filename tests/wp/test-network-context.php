@@ -319,4 +319,96 @@ class Test_Network_Context extends WPUN_Test_Case {
 
 		$this->assertSame( 'weekly', wp_get_schedule( 'sc_wpun_update_check' ) );
 	}
+
+	/**
+	 * A context that says it is a network, and whose main site is another one.
+	 *
+	 * A single site cannot be a network, so what only depends on the answer is tried with this one.
+	 *
+	 * @param bool $network Whether it says it is a network.
+	 * @return Network_Context
+	 */
+	private function pretend_network( bool $network = true ) {
+		return new class( $network ) extends Network_Context {
+			/**
+			 * Whether it says it is a network.
+			 *
+			 * @var bool
+			 */
+			private $network;
+
+			/**
+			 * Set the answer.
+			 *
+			 * @param bool $network Network mode.
+			 */
+			public function __construct( bool $network ) {
+				$this->network = $network;
+			}
+
+			/**
+			 * Network mode.
+			 *
+			 * @return bool
+			 */
+			public function is_network(): bool {
+				return $this->network;
+			}
+
+			/**
+			 * Another site.
+			 *
+			 * @return int
+			 */
+			public function main_site_id(): int {
+				return 7;
+			}
+		};
+	}
+
+	/**
+	 * A change of an option is told to the callback, as ( old value, new value ), from the hook of its kind only.
+	 */
+	public function test_option_changes_are_told_from_the_hook_of_their_kind() {
+		$network = array();
+		$this->pretend_network()->on_option_updated(
+			'sc_wpun_test',
+			static function ( $old, $value ) use ( &$network ) {
+				$network[] = array( $old, $value );
+			}
+		);
+		$site = array();
+		$this->pretend_network( false )->on_option_updated(
+			'sc_wpun_test',
+			static function ( $old, $value ) use ( &$site ) {
+				$site[] = array( $old, $value );
+			}
+		);
+
+		do_action( 'update_site_option_sc_wpun_test', 'sc_wpun_test', 'new', 'old', 1 );
+		$this->assertSame( array( array( 'old', 'new' ) ), $network );
+		$this->assertSame( array(), $site, 'The site hook did not fire.' );
+
+		do_action( 'update_option_sc_wpun_test', 'old', 'new', 'sc_wpun_test' );
+		$this->assertSame( array( array( 'old', 'new' ) ), $network, 'The network callback does not hear the site hook.' );
+		$this->assertSame( array( array( 'old', 'new' ) ), $site );
+
+		$callbacks = $GLOBALS['wp_filter']['update_site_option_sc_wpun_test']->callbacks;
+		$this->assertSame( array( 10 ), array_keys( $callbacks ) );
+		$this->assertSame( 3, array_values( $callbacks[10] )[0]['accepted_args'] );
+	}
+
+	/**
+	 * In network mode the screens and the owner are the network's.
+	 */
+	public function test_a_network_has_its_own_owner_and_settings_address() {
+		$network = $this->pretend_network();
+		$site    = $this->pretend_network( false );
+
+		$this->assertSame( 7, $network->owner_site_id() );
+		$this->assertSame( get_current_blog_id(), $site->owner_site_id() );
+		$this->assertStringEndsWith( 'settings.php?page=wp-updates-notifier', $network->settings_url() );
+		$this->assertStringEndsWith( 'settings.php?page=wp-updates-notifier&tab=muted', $network->settings_url( 'muted' ) );
+		$this->assertStringEndsWith( 'options-general.php?page=wp-updates-notifier', $site->settings_url() );
+	}
 }

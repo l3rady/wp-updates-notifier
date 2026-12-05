@@ -197,4 +197,327 @@ class Test_Form_Parts extends WPUN_Test_Case {
 			$this->assertSame( $html, Form_Parts::frame_open( 'x', 'Label', '', $collapsed, false, false ) );
 		}
 	}
+
+	// The exact markup and the edges (#640).
+
+	/**
+	 * A row has its header, its cell and both closed, and the header is a label only for a single control.
+	 */
+	public function test_a_row_and_its_header() {
+		$this->assertSame(
+			'<tr><th scope="row"><label for="tid">Title <span class="description">(required)</span></label></th><td><b>c</b></td></tr>',
+			Form_Parts::row( 'Title', 'tid', '<b>c</b>', true )
+		);
+		$this->assertSame( '<tr><th scope="row">Title</th><td>c</td></tr>', Form_Parts::row( 'Title', '', 'c' ) );
+		$this->assertSame( 'Title', Form_Parts::title_html( 'Title', '', false ) );
+		$this->assertSame( '<label for="x">Title</label>', Form_Parts::title_html( 'Title', 'x', false ) );
+	}
+
+	/**
+	 * The description and the condition note follow the control, closed, and the control points to both.
+	 */
+	public function test_a_control_has_its_description_and_its_condition_note() {
+		$this->assertSame(
+			'<input type="text" class="regular-text" id="i" name="n" value="v" aria-describedby="i-description i-applies-when" />'
+			. '<p class="description" id="i-description">Desc</p>'
+			. '<p class="description sc-wpun-applies-when" id="i-applies-when">Used only when X.</p>',
+			Form_Parts::control(
+				array(
+					'type'        => 'text',
+					'description' => 'Desc',
+				),
+				'n',
+				'i',
+				'v',
+				'',
+				null,
+				'Used only when X.'
+			)
+		);
+	}
+
+	/**
+	 * A collapsed frame is a details element, open on request, with the text of the frame in a closed paragraph.
+	 */
+	public function test_a_frame_opens_with_its_text() {
+		$this->assertSame(
+			'<details class="sc-wpun-field-group-details" open><summary><span class="dashicons dashicons-flag" aria-hidden="true"></span>Label</summary>'
+			. '<fieldset class="sc-wpun-field-group" aria-describedby="d-description"><legend class="screen-reader-text">Label</legend>'
+			. '<p class="description" id="d-description">Text</p>',
+			Form_Parts::frame_open( 'd', 'Label', 'Text', true, true, false, 'dashicons-flag' )
+		);
+		$this->assertSame(
+			'<details class="sc-wpun-field-group-details"><summary>Label</summary><fieldset class="sc-wpun-field-group"><legend class="screen-reader-text">Label</legend>',
+			Form_Parts::frame_open( 'd', 'Label', '', true, false, false )
+		);
+	}
+
+	/**
+	 * An icon must be a whole class name: text before it is not one.
+	 */
+	public function test_an_icon_is_a_whole_class_name() {
+		$this->assertTrue( Form_Parts::is_icon( 'dashicons-flag' ) );
+		$this->assertFalse( Form_Parts::is_icon( 'x dashicons-flag' ) );
+		$this->assertFalse( Form_Parts::is_icon( 'x-dashicons-flag' ) );
+	}
+
+	/**
+	 * An error that points nowhere is plain text, even when the callback answers with nothing.
+	 */
+	public function test_an_error_that_links_nowhere_is_plain_text() {
+		$html  = $this->render(
+			static function () {
+				Form_Parts::error_summary(
+					array(
+						'a' => 'Linked.',
+						'b' => 'Not linked.',
+					),
+					static fn( $key ) => 'a' === $key ? 'field-a' : null,
+					'Not saved.'
+				);
+			}
+		);
+		$xpath = $this->dom( $html );
+
+		$this->assertSame( 1, $xpath->query( '//a' )->length );
+		$this->assertSame( 'Linked.', trim( $xpath->query( '//a[@href="#field-a"]' )->item( 0 )->textContent ) );
+		$this->assertSame( 2, $xpath->query( '//li' )->length );
+		$this->assertSame( 'Not linked.', trim( $xpath->query( '//li' )->item( 1 )->textContent ) );
+	}
+
+	/**
+	 * The words of a condition: a boolean's zero is No, one is Yes, and a false or true text value is a text.
+	 */
+	public function test_the_words_of_a_condition() {
+		$boolean = array( 'type' => 'boolean' );
+
+		$this->assertSame( 'No', Form_Parts::value_text( 0, $boolean ) );
+		$this->assertSame( 'No', Form_Parts::value_text( '0', $boolean ) );
+		$this->assertSame( 'No', Form_Parts::value_text( false, $boolean ) );
+		$this->assertSame( 'Yes', Form_Parts::value_text( 1, $boolean ) );
+		$this->assertSame( 'Yes', Form_Parts::value_text( true, $boolean ) );
+
+		$enum = array(
+			'type'    => 'enum',
+			'options' => array(
+				''  => 'Any',
+				'0' => 'Zero',
+			),
+		);
+		$this->assertSame( 'Any', Form_Parts::value_text( false, $enum ) );
+		$this->assertSame( 'Zero', Form_Parts::value_text( 0, $enum ) );
+		$this->assertSame( 'Any', Form_Parts::value_text( array( 'x' ), $enum ), 'A value that is no text is the empty text.' );
+		$this->assertSame( '', Form_Parts::value_text( array( 'x' ), $boolean ) );
+	}
+
+	/**
+	 * Texts are joined as a list.
+	 */
+	public function test_texts_are_joined_as_a_list() {
+		$this->assertSame( 'A', Form_Parts::join_texts( array( 'A' ), 'or' ) );
+		$this->assertSame( 'A or B', Form_Parts::join_texts( array( 'A', 'B' ), 'or' ) );
+		$this->assertSame( 'A, B or C', Form_Parts::join_texts( array( 'A', 'B', 'C' ), 'or' ) );
+		$this->assertSame( 'A, B and C', Form_Parts::join_texts( array( 'A', 'B', 'C' ), 'and' ) );
+	}
+
+	/**
+	 * What a failed save left is given back when it is whole and fresh, and not when it is not.
+	 */
+	public function test_the_round_trip_is_given_back_only_when_whole_and_fresh() {
+		$user = $this->become_admin();
+		$key  = 'sc_wpun_test_form';
+		$put  = static function ( array $meta ) use ( $user, $key ) {
+			update_user_meta( $user, $key, $meta + array( 'site' => get_current_blog_id() ) );
+		};
+
+		$put(
+			array(
+				'time'   => time() - 270,
+				'form'   => 'f',
+				'values' => array( 'a' => 1 ),
+				'errors' => array(
+					'x' => 'Bad',
+					'y' => 5,
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'values' => array( 'a' => 1 ),
+				'errors' => array( 'x' => 'Bad' ),
+			),
+			Form_Parts::round_trip( $key, 'f', false ),
+			'Four and a half minutes old is fresh, and an error that is no text is dropped.'
+		);
+
+		$put(
+			array(
+				'time'   => time() - 10,
+				'form'   => 'f',
+				'values' => array(),
+			)
+		);
+		$this->assertSame(
+			array(
+				'values' => array(),
+				'errors' => array(),
+			),
+			Form_Parts::round_trip( $key, 'f', false ),
+			'Without errors or values it is still whole.'
+		);
+
+		$put(
+			array(
+				'time'   => time() - 10,
+				'form'   => 'f',
+				'errors' => array( 'x' => 'Bad' ),
+			)
+		);
+		$this->assertSame(
+			array(
+				'values' => array(),
+				'errors' => array( 'x' => 'Bad' ),
+			),
+			Form_Parts::round_trip( $key, 'f', false ),
+			'Without values it is still whole.'
+		);
+
+		$put(
+			array(
+				'time'   => time() - 301,
+				'form'   => 'f',
+				'values' => array(),
+				'errors' => array(),
+			)
+		);
+		$this->assertNull( Form_Parts::round_trip( $key, 'f', false ), 'Older than five minutes.' );
+
+		$put(
+			array(
+				'time' => (string) time(),
+				'form' => 'f',
+			)
+		);
+		$this->assertNull( Form_Parts::round_trip( $key, 'f', false ), 'A time that is no number.' );
+
+		$put( array( 'form' => 'f' ) );
+		$this->assertNull( Form_Parts::round_trip( $key, 'f', false ), 'No time.' );
+
+		$put(
+			array(
+				'time' => time(),
+				'form' => 'other',
+			)
+		);
+		$this->assertNull( Form_Parts::round_trip( $key, 'f', false ), 'Another form.' );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'time' => time(),
+				'form' => 'f',
+			)
+		);
+		$this->assertNull( Form_Parts::round_trip( $key, 'f', false ), 'No site.' );
+	}
+
+	/**
+	 * A form saved exactly five minutes ago is still fresh.
+	 */
+	public function test_the_round_trip_is_fresh_for_the_whole_five_minutes() {
+		$user   = $this->become_admin();
+		$before = time();
+		update_user_meta(
+			$user,
+			'sc_wpun_test_form',
+			array(
+				'site'   => get_current_blog_id(),
+				'time'   => $before - 5 * MINUTE_IN_SECONDS,
+				'form'   => 'f',
+				'values' => array(),
+				'errors' => array(),
+			)
+		);
+		$round = Form_Parts::round_trip( 'sc_wpun_test_form', 'f', false );
+
+		if ( time() === $before ) {
+			$this->assertNotNull( $round );
+		} else {
+			$this->assertNull( $round );
+		}
+	}
+
+	/**
+	 * The errors of a validation are keyed by field; one that names no known field has no key, and the first message of a key stays.
+	 */
+	public function test_collecting_errors() {
+		$result = new WP_Error( 'one', 'First.', array( 'field' => 'name' ) );
+		$result->add( 'two', 'Second.', array( 'field' => 'name' ) );
+		$result->add( 'three', 'Stranger.', array( 'field' => 'unknown' ) );
+		$result->add( 'four', 'Loose.' );
+		$result->add( 'five', 'Odd.', 'not a list' );
+		$errors = array();
+
+		Form_Parts::collect_errors( $errors, $result, 'settings', array( 'name' => array() ) );
+
+		$this->assertSame(
+			array(
+				'settings.name' => 'First.',
+				''              => 'Stranger.',
+			),
+			$errors
+		);
+
+		$errors = array();
+		Form_Parts::collect_errors( $errors, new WP_Error( 'one', 'First.', array( 'field' => 'name' ) ), '', array( 'name' => array() ) );
+		$this->assertSame( array( 'name' => 'First.' ), $errors );
+	}
+
+	/**
+	 * The posted settings lose the secrets and the clear boxes and keep the rest, declared or not.
+	 */
+	public function test_posted_settings_without_secrets() {
+		$this->assertSame(
+			array(
+				'plain'      => 'a',
+				'undeclared' => 'b',
+			),
+			Form_Parts::without_secrets(
+				array(
+					'plain'        => 'a',
+					'token'        => 's',
+					'token__clear' => '1',
+					'undeclared'   => 'b',
+				),
+				array(
+					'plain' => array( 'type' => 'text' ),
+					'token' => array( 'type' => 'secret' ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * A frame is closed with its fieldset, and inside its details element when it was collapsed; a group without a label has an empty title.
+	 */
+	public function test_frames_are_closed_and_may_have_no_label() {
+		$this->assertSame( '</fieldset>', Form_Parts::frame_close( false ) );
+		$this->assertSame( '</fieldset></details>', Form_Parts::frame_close( true ) );
+
+		$html = Form_Parts::field_group_frames( 'p_', array( 'g' => array() ), array( 'g' => array( 'x' => '<tr></tr>' ) ), array() );
+
+		$this->assertStringContainsString( '<legend><h3></h3></legend>', $html );
+	}
+
+	/**
+	 * Only an enum draws the label of an option for a value; any list of texts, even an empty one, is joined.
+	 */
+	public function test_a_value_has_the_label_of_its_option_only_for_an_enum() {
+		$options = array( 'a' => 'Label A' );
+
+		$this->assertSame( 'a', Form_Parts::value_text( 'a', array( 'type' => 'text', 'options' => $options ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( 'Label A', Form_Parts::value_text( 'a', array( 'type' => 'enum', 'options' => $options ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( '', Form_Parts::join_texts( array(), 'or' ) );
+	}
 }

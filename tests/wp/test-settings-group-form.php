@@ -1252,6 +1252,425 @@ class Test_Settings_Group_Form extends WPUN_Test_Case {
 		$this->assertCount( 1, $this->saved );
 	}
 
+	/**
+	 * A validate_callback that returns neither values nor an error fails the save with a general message and stores nothing.
+	 */
+	public function test_a_validate_callback_that_returns_junk_is_an_error() {
+		$user = $this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label'             => 'Acme',
+						'validate_callback' => static function () {
+							return 'junk';
+						},
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		sc_wpun()->network_context()->update_option( 'sc_wpun_settings_acme', array( 'limit' => 2 ) );
+
+		$this->post( array( 'acme' => array( 'name' => 'fine' ) ) );
+		$this->save();
+
+		$meta = get_user_meta( $user, Settings_Group_Form::META_KEY, true );
+		$this->assertSame( array( 'acme/' => 'The settings are not valid.' ), $meta['errors'] );
+		$this->assertSame( array( 'limit' => 2 ), $this->stored( 'acme' ) );
+		$this->assertSame( array(), $this->saved );
+	}
+
+	// Tabs, panels and notes (#640).
+
+	/**
+	 * A group on General does not hide the tabs of the groups after it, and every tab with an icon gives one.
+	 */
+	public function test_every_tab_of_the_groups_gives_its_label_and_icon() {
+		$this->register(
+			array(
+				'gen' => array( 'fields' => $this->fields() ),
+				'one' => array(
+					'args'   => array(
+						'label'    => 'One',
+						'tab'      => 'tab-one',
+						'tab_icon' => 'dashicons-hammer',
+					),
+					'fields' => $this->fields(),
+				),
+				'two' => array(
+					'args'   => array(
+						'label'    => 'Two',
+						'tab'      => 'tab-two',
+						'tab_icon' => 'dashicons-flag',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		$form = sc_wpun()->settings_group_form();
+
+		$this->assertSame(
+			array(
+				'tab-one' => 'One',
+				'tab-two' => 'Two',
+			),
+			$form->tab_labels()
+		);
+		$this->assertSame(
+			array(
+				'tab-one' => 'dashicons-hammer',
+				'tab-two' => 'dashicons-flag',
+			),
+			$form->tab_icons()
+		);
+	}
+
+	/**
+	 * A tab is drawn by render_tab() itself, with its errors at the top of the form.
+	 */
+	public function test_render_tab_draws_the_form_and_the_errors_of_a_tab() {
+		$this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label' => 'Acme',
+						'tab'   => 'acme-tab',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		$this->post( array( 'acme' => array( 'limit' => '99' ) ), array(), 'acme-tab' );
+		$this->save();
+
+		ob_start();
+		sc_wpun()->settings_group_form()->render_tab( 'acme-tab' );
+		$xpath = $this->xpath( (string) ob_get_clean() );
+
+		$this->assertSame( 1, $xpath->query( '//form/div[contains(@class,"sc-wpun-form-errors")]//a[@href="#sc_wpun_group_acme_limit"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//form//input[@type="submit"]' )->length );
+	}
+
+	/**
+	 * A message with no group and field is plain text; a key with more parts than a group and a field does not name a field.
+	 */
+	public function test_the_summary_links_only_what_is_a_field() {
+		$this->register( array( 'acme' => array( 'fields' => $this->fields() ) ) );
+		sc_wpun_settings_groups();
+
+		ob_start();
+		sc_wpun()->settings_group_form()->render_summary(
+			array(
+				'loose'            => 'Loose message.',
+				'acme/limit/extra' => 'Odd message.',
+				'acme/limit'       => 'Real message.',
+			)
+		);
+		$xpath = $this->xpath( (string) ob_get_clean() );
+
+		$this->assertSame( 3, $xpath->query( '//li' )->length );
+		$this->assertSame( 1, $xpath->query( '//a' )->length );
+		$this->assertSame( 'Real message.', trim( $xpath->query( '//a[@href="#sc_wpun_group_acme_limit"]' )->item( 0 )->textContent ) );
+	}
+
+	/**
+	 * A panel is drawn for a description alone, and for a read-only note alone, and the note is only in the group that is read-only.
+	 */
+	public function test_the_panel_of_a_group_with_only_field_groups_shows_its_text_and_note() {
+		$this->admin();
+		$only_grouped = array(
+			'name' => array(
+				'type'  => 'text',
+				'label' => 'Name',
+				'group' => 'adv',
+			),
+		);
+		$this->register(
+			array(
+				'described' => array(
+					'args'   => array(
+						'label'        => 'Described',
+						'description'  => 'About this group.',
+						'field_groups' => array( 'adv' => array( 'label' => 'Advanced' ) ),
+					),
+					'fields' => $only_grouped,
+				),
+				'locked'    => array(
+					'args'   => array(
+						'label'        => 'Locked',
+						'capability'   => 'manage_acme_settings',
+						'field_groups' => array( 'adv' => array( 'label' => 'Advanced' ) ),
+					),
+					'fields' => $only_grouped,
+				),
+				'plain'     => array(
+					'args'   => array(
+						'label'        => 'Plain',
+						'field_groups' => array( 'adv' => array( 'label' => 'Advanced' ) ),
+					),
+					'fields' => $only_grouped,
+				),
+			)
+		);
+
+		$xpath = $this->xpath( $this->html() );
+
+		$described = $xpath->query( '//div[@id="sc_wpun_group_described"]/fieldset[@class="sc-wpun-panel"][@aria-describedby="sc_wpun_group_described-description"]' );
+		$this->assertSame( 1, $described->length );
+		$this->assertSame( 'About this group.', trim( $xpath->query( './p[@id="sc_wpun_group_described-description"]', $described->item( 0 ) )->item( 0 )->textContent ) );
+		$this->assertSame( 0, $xpath->query( '//div[@id="sc_wpun_group_described"]//p[contains(@class,"sc-wpun-group-readonly")]' )->length );
+
+		$locked = $xpath->query( '//div[@id="sc_wpun_group_locked"]/fieldset[@class="sc-wpun-panel"]' );
+		$this->assertSame( 1, $locked->length );
+		$this->assertSame( 'You can see these settings but you are not allowed to change them.', trim( $xpath->query( './p[contains(@class,"sc-wpun-group-readonly")]', $locked->item( 0 ) )->item( 0 )->textContent ) );
+
+		$this->assertSame( 0, $xpath->query( '//div[@id="sc_wpun_group_plain"]/fieldset[@class="sc-wpun-panel"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//div[@id="sc_wpun_group_plain"]//p[contains(@class,"sc-wpun-group-readonly")]' )->length );
+	}
+
+	/**
+	 * The frame of a field group has an id built from its group, and a collapsed one opens on an error in it.
+	 */
+	public function test_a_field_group_has_its_id_and_opens_on_an_error() {
+		$this->admin();
+		$fields                   = $this->fields();
+		$fields['limit']['group'] = 'advanced';
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label'        => 'Acme',
+						'field_groups' => array(
+							'advanced' => array(
+								'label'       => 'Advanced',
+								'description' => 'Rarely needed.',
+								'collapsed'   => true,
+							),
+						),
+					),
+					'fields' => $fields,
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+
+		$xpath = $this->xpath( $this->html() );
+		$this->assertSame( 1, $xpath->query( '//p[@id="sc_wpun_group_acme_group_advanced-description"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//fieldset[@aria-describedby="sc_wpun_group_acme_group_advanced-description"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//details[@open]' )->length );
+
+		$this->post( array( 'acme' => array( 'limit' => '99' ) ) );
+		$this->save();
+		$this->assertSame( 1, $this->xpath( $this->html() )->query( '//details[@open]' )->length );
+	}
+
+	/**
+	 * A code-only field that nothing supplies does not hide the fields after it.
+	 */
+	public function test_fields_after_an_unsupplied_code_only_field_are_shown() {
+		$this->admin();
+		$this->register(
+			array(
+				'codec' => array(
+					'fields' => array(
+						'flag' => array(
+							'type'    => 'text',
+							'label'   => 'Flag',
+							'storage' => false,
+						),
+						'name' => array(
+							'type'  => 'text',
+							'label' => 'Name',
+						),
+					),
+				),
+			)
+		);
+
+		$xpath = $this->xpath( $this->html() );
+
+		$this->assertSame( 0, $xpath->query( '//*[@id="sc_wpun_group_codec_flag"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//*[@id="sc_wpun_group_codec_name"]' )->length );
+	}
+
+	// Saving (#640).
+
+	/**
+	 * A group the form did not post at all is checked as empty and does not raise a notice.
+	 */
+	public function test_a_group_that_was_not_posted_is_saved_with_nothing_posted() {
+		$this->admin();
+		$this->register(
+			array(
+				'posted'  => array( 'fields' => $this->fields() ),
+				'missing' => array( 'fields' => $this->fields() ),
+			)
+		);
+		sc_wpun_settings_groups();
+
+		$this->post( array( 'posted' => array( 'name' => 'here' ) ) );
+		$this->save();
+
+		$this->assertSame( 'here', $this->stored( 'posted' )['name'] );
+		$this->assertIsArray( $this->stored( 'missing' ) );
+	}
+
+	/**
+	 * What the group's own check leaves out of the clean values stays as it was stored.
+	 */
+	public function test_values_the_group_check_leaves_out_stay_stored() {
+		$this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label'             => 'Acme',
+						'validate_callback' => static function ( $clean ) {
+							unset( $clean['name'] );
+
+							return $clean;
+						},
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		sc_wpun()->network_context()->update_option( 'sc_wpun_settings_acme', array( 'name' => 'old' ) );
+
+		$this->post( array( 'acme' => array( 'name' => 'new' ) ) );
+		$this->save();
+
+		$this->assertSame( 'old', $this->stored( 'acme' )['name'] );
+	}
+
+	/**
+	 * A supplied field and a code-only field are not checked against what is posted.
+	 */
+	public function test_supplied_and_code_only_fields_are_not_validated() {
+		define( 'SC_WPUN_SETTING_SUPPD__LIMIT', 5 );
+		$this->admin();
+		$this->register(
+			array(
+				'suppd' => array(
+					'fields' => $this->fields(
+						array(
+							'flag' => array(
+								'type'    => 'number',
+								'label'   => 'Flag',
+								'min'     => 1,
+								'storage' => false,
+							),
+						)
+					),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+
+		$this->post(
+			array(
+				'suppd' => array(
+					'limit' => '99',
+					'flag'  => '0',
+				),
+			)
+		);
+		$this->save();
+
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Settings_Group_Form::META_KEY, true ), 'No error was remembered.' );
+		$this->assertIsArray( $this->stored( 'suppd' ) );
+		$this->assertCount( 1, $this->saved );
+	}
+
+	/**
+	 * The filter that sets the tabs is given the tabs of the groups after Muted and before About.
+	 */
+	public function test_the_tabs_filter_gets_the_tabs_of_the_groups_before_about() {
+		$this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label' => 'Acme',
+						'tab'   => 'acme-tab',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		$seen = array();
+		add_filter(
+			'sc_wpun_settings_tabs',
+			static function ( $tabs ) use ( &$seen ) {
+				$seen = array_keys( $tabs );
+
+				return $tabs;
+			}
+		);
+
+		$this->html();
+
+		$this->assertSame( array( 'general', 'channels', 'muted', 'acme-tab', 'about' ), $seen );
+	}
+
+	/**
+	 * What is remembered for the next page has only plain values of the plugin's settings, and the messages live for 30 seconds.
+	 */
+	public function test_the_remembered_settings_are_plain_and_the_messages_are_kept_30_seconds() {
+		$user = $this->admin();
+		$this->register( array( 'acme' => array( 'fields' => $this->fields() ) ) );
+		sc_wpun_settings_groups();
+		$expiry = null;
+		add_filter(
+			'pre_set_transient_settings_errors',
+			static function ( $value, $expiration ) use ( &$expiry ) {
+				$expiry = $expiration;
+
+				return $value;
+			},
+			10,
+			2
+		);
+
+		$this->post( array( 'acme' => array( 'limit' => '99' ) ), array( 'frequency' => 'weekly' ) );
+		$_POST[ WPUN\Settings::OPT_FIELD ]['notify_core'] = array( 'nested' => 'value' );
+		$this->save();
+
+		$meta = get_user_meta( $user, Settings_Group_Form::META_KEY, true );
+		$this->assertSame( array( 'frequency' => 'weekly' ), $meta['values']['settings'] );
+		$this->assertSame( 30, $expiry );
+	}
+
+	/**
+	 * The security token of each tab's form is the one the save checks for that tab.
+	 */
+	public function test_the_form_of_a_tab_has_the_token_of_its_tab() {
+		$this->admin();
+		$this->register(
+			array(
+				'acme' => array(
+					'args'   => array(
+						'label' => 'Acme',
+						'tab'   => 'acme-tab',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+
+		foreach ( array( 'general', 'acme-tab' ) as $tab ) {
+			$token = $this->xpath( $this->html( $tab ) )->query( self::FORM . '//input[@name="_wpnonce"]' );
+
+			$this->assertSame( 1, $token->length, $tab );
+			$this->assertSame( 1, wp_verify_nonce( $token->item( 0 )->getAttribute( 'value' ), Settings_Page::SAVE_ACTION . '_' . $tab ), $tab );
+		}
+	}
+
 	// The page after a save (#511).
 
 	/**

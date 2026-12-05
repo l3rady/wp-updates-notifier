@@ -306,4 +306,62 @@ class Test_Translations extends WPUN_Test_Case {
 
 		$this->assertArrayNotHasKey( self::DOMAIN, $registry->getValue( $this->registry ) );
 	}
+
+	/**
+	 * A locale that is missing or empty is no locale the plugin bundles, even when a file is named for the empty one.
+	 */
+	public function test_an_empty_locale_is_not_bundled() {
+		$this->write_files( $this->bundled, '', array( 'Alpha' => 'Alpha (bundled)' ) );
+
+		$this->assertFalse( apply_filters( 'lang_dir_for_domain', false, self::DOMAIN, null ) );
+		$this->assertFalse( apply_filters( 'lang_dir_for_domain', false, self::DOMAIN, '' ) );
+	}
+
+	/**
+	 * The pack is loaded first only for the plugin's own file of a locale that has a pack.
+	 */
+	public function test_the_pack_is_loaded_first_only_in_its_case() {
+		$this->install_pack( self::LOCALE, array( 'Alpha' => 'Alpha (pack)' ) );
+		$this->install_pack( '', array( 'Alpha' => 'Alpha (empty locale)' ) );
+
+		do_action( 'load_textdomain', 'another-domain', $this->bundled . self::DOMAIN . '-' . self::LOCALE . '.mo' );
+		$this->assertFalse( is_textdomain_loaded( 'another-domain' ), 'Another domain.' );
+
+		do_action( 'load_textdomain', self::DOMAIN, $this->bundled . self::DOMAIN . '-.mo' );
+		$this->assertFalse( is_textdomain_loaded( self::DOMAIN ), 'No locale.' );
+
+		do_action( 'load_textdomain', self::DOMAIN, '/elsewhere/' . self::DOMAIN . '-' . self::LOCALE . '.mo' );
+		$this->assertFalse( is_textdomain_loaded( self::DOMAIN ), 'Not the bundled directory.' );
+
+		do_action( 'load_textdomain', self::DOMAIN, $this->bundled . self::DOMAIN . '-' . self::LOCALE . '.mo' );
+		$this->assertTrue( is_textdomain_loaded( self::DOMAIN ) );
+	}
+
+	/**
+	 * With no pack for the locale nothing is loaded first.
+	 */
+	public function test_no_pack_loads_nothing_first() {
+		$loads = 0;
+		add_action(
+			'load_textdomain',
+			static function () use ( &$loads ) {
+				++$loads;
+			}
+		);
+
+		do_action( 'load_textdomain', self::DOMAIN, $this->bundled . self::DOMAIN . '-' . self::LOCALE . '.mo' );
+
+		$this->assertSame( 1, $loads, 'Only the call made here, none for a pack.' );
+	}
+
+	/**
+	 * A pack that has both formats is a pack.
+	 */
+	public function test_a_pack_in_both_formats_wins() {
+		$this->write_files( $this->bundled, self::LOCALE, array( 'Alpha' => 'Alpha (bundled)' ) );
+		$this->install_pack( self::LOCALE, array( 'Alpha' => 'Alpha (pack)' ), true, true );
+		$this->use_locale( self::LOCALE );
+
+		$this->assertSame( 'Alpha (pack)', __( 'Alpha', 'wp-updates-notifier' ) );
+	}
 }

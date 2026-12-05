@@ -770,6 +770,60 @@ class Test_Field_Types extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A filter that does not return a list leaves the built-in types.
+	 */
+	public function test_a_filter_that_returns_no_list_keeps_the_built_in_types() {
+		add_filter( 'sc_wpun_field_types', '__return_false' );
+
+		$types = Field_Types::all();
+
+		$this->assertArrayHasKey( 'text', $types );
+		$this->assertArrayHasKey( 'secret', $types );
+		$this->assertArrayHasKey( 'enum', $types );
+		$this->assertIsString( Field_Renderer::field( array( 'type' => 'text' ), 'n', 'i', 'v' ) );
+	}
+
+	/**
+	 * A secret that is only spaces is nothing typed: the stored value stays, and when it is required but the stored one is empty the field is required.
+	 */
+	public function test_a_blank_required_secret_over_an_empty_stored_one_is_required() {
+		$fields = array(
+			'token' => array(
+				'type'     => 'secret',
+				'label'    => 'Token',
+				'required' => true,
+			),
+		);
+
+		$this->assertSame( array( 'token' => 'kept' ), Field_Types::validate( $fields, array( 'token' => '   ' ), array( 'token' => 'kept' ) ) );
+
+		$result = Field_Types::validate( $fields, array( 'token' => '   ' ), array( 'token' => '' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'Token is required.', $result->get_error_message() );
+	}
+
+	/**
+	 * The built-in enum drawing is public: it checks the current choice, and a value that is no choice checks nothing.
+	 */
+	public function test_render_enum_draws_the_choices() {
+		$field = array(
+			'type'    => 'enum',
+			'options' => array(
+				'a' => 'Option A',
+				'b' => 'Option B',
+			),
+		);
+
+		$html = Field_Types::render_enum( $field, 'n', 'i', 'b' );
+		$this->assertMatchesRegularExpression( '/value="b" checked="checked"/', $html );
+		$this->assertStringContainsString( 'Option A', $html );
+
+		$html = Field_Types::render_enum( $field, 'n', 'i', array( 'junk' ), true );
+		$this->assertStringNotContainsString( 'checked', $html );
+		$this->assertStringContainsString( 'disabled', $html );
+	}
+
+	/**
 	 * Malformed entries are dropped with one notice.
 	 */
 	public function test_malformed_entries() {
@@ -814,5 +868,614 @@ class Test_Field_Types extends WPUN_Test_Case {
 			}
 		);
 		$this->assertNotNull( Field_Types::get( 'late' ) );
+	}
+
+	/**
+	 * Notices to the developer that were told while a callable ran, as messages.
+	 *
+	 * @param callable $run What to run.
+	 * @return string[]
+	 */
+	private function told( callable $run ) {
+		$told     = array();
+		$listener = static function ( $function_name, $message ) use ( &$told ) {
+			$told[] = $message;
+		};
+		add_action( 'doing_it_wrong_run', $listener, 10, 2 );
+		try {
+			$run();
+		} finally {
+			remove_action( 'doing_it_wrong_run', $listener, 10 );
+		}
+
+		return $told;
+	}
+
+	/**
+	 * A developer notice is told once for each type, group, field and controlling field it is about, and not for another.
+	 */
+	public function test_developer_notices_are_told_once_for_each_name() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Field_Types::all' );
+		$this->setExpectedIncorrectUsage( 'WPUN\Field_Types::unknown' );
+		$this->setExpectedIncorrectUsage( 'WPUN\Field_Types::conditions' );
+
+		add_filter(
+			'sc_wpun_field_types',
+			static function ( $types ) {
+				$types['x'] = 'malformed';
+				$types['y'] = 'malformed';
+				return $types;
+			}
+		);
+		$told = $this->told(
+			static function () {
+				Field_Types::all();
+				Field_Types::all();
+			}
+		);
+		$this->assertCount( 2, $told, 'A malformed type for each name, once.' );
+
+		$told = $this->told(
+			static function () {
+				Field_Types::unknown( 'x' );
+				Field_Types::unknown( 'y' );
+				Field_Types::unknown( 'x' );
+			}
+		);
+		$this->assertCount( 2, $told, 'An unknown type for each name, once.' );
+
+		$fields = array(
+			'x'  => array(
+				'type'         => 'text',
+				'applies_when' => 'nonsense',
+			),
+			'y'  => array(
+				'type'         => 'text',
+				'applies_when' => 'nonsense',
+			),
+			'm1' => array(
+				'type'         => 'text',
+				'applies_when' => array(
+					'm' => 1,
+					'n' => 1,
+				),
+			),
+			'm2' => array(
+				'type'         => 'text',
+				'applies_when' => array( 'm' => 1 ),
+			),
+			'a'  => array(
+				'type'         => 'text',
+				'applies_when' => array( 'bc' => 1 ),
+			),
+			'ab' => array(
+				'type'         => 'text',
+				'applies_when' => array( 'c' => 1 ),
+			),
+		);
+		$told   = $this->told(
+			static function () use ( $fields ) {
+				foreach ( array_keys( $fields ) as $name ) {
+					Field_Types::conditions( $name, $fields[ $name ], $fields );
+					Field_Types::conditions( $name, $fields[ $name ], $fields );
+				}
+			}
+		);
+		$this->assertCount( 2 + 2 + 1 + 1 + 1, $told, 'One for each field that is not an array, and one for each field and missing field.' );
+	}
+
+	/**
+	 * The conditions that can be checked are kept, as lists, when another one names a field that is not there.
+	 */
+	public function test_conditions_skip_a_missing_field_and_keep_the_rest() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Field_Types::conditions' );
+		$fields = array(
+			'ctrl'  => array( 'type' => 'text' ),
+			'other' => array( 'type' => 'text' ),
+			'dep'   => array(
+				'type'         => 'text',
+				'applies_when' => array(
+					'missing' => 'a',
+					'ctrl'    => array( 'k' => 'go' ),
+					'other'   => 'one',
+				),
+			),
+		);
+
+		$this->assertSame(
+			array(
+				'ctrl'  => array( 'go' ),
+				'other' => array( 'one' ),
+			),
+			Field_Types::conditions( 'dep', $fields['dep'], $fields )
+		);
+	}
+
+	/**
+	 * Whether a field applies, for the value of a controlling field.
+	 *
+	 * @param array $controller The schema of the controlling field.
+	 * @param mixed $wanted     The `applies_when` value.
+	 * @param mixed $value      The value of the controlling field.
+	 * @return bool
+	 */
+	private function applies( array $controller, $wanted, $value ) {
+		$fields = array(
+			'ctrl' => $controller,
+			'dep'  => array(
+				'type'         => 'text',
+				'applies_when' => array( 'ctrl' => $wanted ),
+			),
+		);
+
+		return Field_Types::applies( 'dep', $fields['dep'], $fields, array( 'ctrl' => $value ) );
+	}
+
+	/**
+	 * An on or off field matches true, 1 and '1' as on, and false, 0 and '0' as off, and nothing else.
+	 */
+	public function test_a_boolean_matches_its_on_and_off_forms() {
+		$boolean = array( 'type' => 'boolean' );
+
+		foreach ( array( true, 1, '1' ) as $wanted ) {
+			$this->assertTrue( $this->applies( $boolean, $wanted, true ), 'on is ' . var_export( $wanted, true ) );
+			$this->assertFalse( $this->applies( $boolean, $wanted, false ), 'off is not ' . var_export( $wanted, true ) );
+		}
+		foreach ( array( false, 0, '0' ) as $wanted ) {
+			$this->assertTrue( $this->applies( $boolean, $wanted, false ), 'off is ' . var_export( $wanted, true ) );
+			$this->assertFalse( $this->applies( $boolean, $wanted, true ), 'on is not ' . var_export( $wanted, true ) );
+		}
+		foreach ( array( 2, -1, 'yes', null ) as $wanted ) {
+			$this->assertFalse( $this->applies( $boolean, $wanted, true ), 'on is not ' . var_export( $wanted, true ) );
+			$this->assertFalse( $this->applies( $boolean, $wanted, false ), 'off is not ' . var_export( $wanted, true ) );
+		}
+	}
+
+	/**
+	 * Other values are compared as text, a wanted true or false is not text, and a wanted list is no value.
+	 */
+	public function test_a_text_value_matches_as_text() {
+		$text = array( 'type' => 'text' );
+
+		$this->assertTrue( $this->applies( $text, 'go', 'go' ) );
+		$this->assertTrue( $this->applies( $text, 5, '5' ), 'A number is text.' );
+		$this->assertFalse( $this->applies( $text, 'go', 'stop' ) );
+		$this->assertFalse( $this->applies( $text, true, '1' ), 'True is not the text 1.' );
+		$this->assertFalse( $this->applies( $text, false, '' ), 'False is not the empty text.' );
+		$this->assertFalse( $this->applies( $text, array( array( 'go' ) ), 'go' ), 'A list inside the list is no value, and raises nothing.' );
+	}
+
+	/**
+	 * A controlling field is cleaned by its own type with its name, and a field that does not apply is not given `required`.
+	 */
+	public function test_the_type_of_a_field_is_given_its_schema() {
+		$seen = array();
+		add_filter(
+			'sc_wpun_field_types',
+			static function ( $types ) use ( &$seen ) {
+				$types['probe'] = array(
+					'render'   => '__return_empty_string',
+					'sanitize' => static function ( $value, $schema ) use ( &$seen ) {
+						$seen[] = $schema;
+						return $value;
+					},
+				);
+				return $types;
+			}
+		);
+		$fields = array(
+			'gate' => array( 'type' => 'probe' ),
+			'dep'  => array(
+				'type'         => 'probe',
+				'applies_when' => array( 'gate' => 'on' ),
+			),
+		);
+
+		Field_Types::applies( 'dep', $fields['dep'], $fields, array() );
+		$this->assertCount( 1, $seen );
+		$this->assertSame( 'gate', $seen[0]['name'], 'The controlling field is cleaned as itself.' );
+
+		$seen = array();
+		Field_Types::validate(
+			$fields,
+			array(
+				'gate' => 'off',
+				'dep'  => 'v',
+			),
+			array()
+		);
+		$by_name = array_column( $seen, null, 'name' );
+		$this->assertArrayNotHasKey( 'required', $by_name['dep'], 'Nothing was asked of it, so nothing is added.' );
+	}
+
+	/**
+	 * A secret is cleared by 1, '1' or true and by nothing else, and the fields after it are still cleaned.
+	 */
+	public function test_a_clear_flag_clears_a_secret() {
+		$channel = $this->channel(
+			array(
+				'tok'   => array( 'type' => 'secret' ),
+				'after' => array( 'type' => 'text' ),
+			)
+		);
+		$stored  = array( 'tok' => 'old' );
+
+		foreach ( array( 1, '1', true ) as $flag ) {
+			$this->assertSame(
+				array(
+					'tok'   => '',
+					'after' => 'x',
+				),
+				$channel->validate_settings(
+					array(
+						'tok__clear' => $flag,
+						'after'      => 'x',
+					),
+					$stored
+				),
+				var_export( $flag, true )
+			);
+		}
+		foreach ( array( 0, 2, '0', 'yes' ) as $flag ) {
+			$this->assertSame(
+				array(
+					'tok'   => 'old',
+					'after' => 'x',
+				),
+				$channel->validate_settings(
+					array(
+						'tok__clear' => $flag,
+						'after'      => 'x',
+					),
+					$stored
+				),
+				var_export( $flag, true )
+			);
+		}
+	}
+
+	/**
+	 * An empty number is left out, and the fields after it are still cleaned.
+	 */
+	public function test_an_empty_number_does_not_stop_the_next_field() {
+		$channel = $this->channel(
+			array(
+				'n'     => array( 'type' => 'number' ),
+				'after' => array( 'type' => 'text' ),
+			)
+		);
+
+		$this->assertSame(
+			array( 'after' => 'x' ),
+			$channel->validate_settings(
+				array(
+					'n'     => '',
+					'after' => 'x',
+				)
+			)
+		);
+	}
+
+	/**
+	 * A field schema that is an object is read as an array.
+	 */
+	public function test_a_schema_that_is_an_object_is_read_as_an_array() {
+		$result = Field_Types::validate( array( 'f' => (object) array( 'type' => 'text' ) ), array( 'f' => ' a ' ), array() );
+
+		$this->assertSame( array( 'f' => 'a' ), $result );
+	}
+
+	/**
+	 * A verdict whose data is not a list keeps it under `data`, with the field named.
+	 */
+	public function test_a_verdict_with_scalar_data_keeps_it() {
+		$field = array(
+			'type'              => 'text',
+			'validate_callback' => static fn() => new WP_Error( 'x', 'Msg', 'scalar' ),
+		);
+
+		$this->assertSame(
+			array(
+				'data'  => 'scalar',
+				'field' => 'f',
+			),
+			$this->check( $field, 'a' )->get_error_data()
+		);
+	}
+
+	/**
+	 * The cleaners of the built-in types can be called on their own, like text() and number().
+	 */
+	public function test_the_cleaners_can_be_called_on_their_own() {
+		$this->assertSame( 'a', Field_Types::text( ' a ', array() )['value'] );
+		$this->assertSame( 'ab', Field_Types::secret( " a\x01b ", array() )['value'] );
+		$this->assertSame( "a\nb", Field_Types::textarea( "a\nb", array() )['value'] );
+		$this->assertSame( 'https://example.org/', Field_Types::url( 'https://example.org/', array() )['value'] );
+		$this->assertSame( 'a@example.org', Field_Types::email_list( 'a@example.org', array() )['value'] );
+	}
+
+	/**
+	 * The enum value is text when it is a number, a list stays a list, and anything else is empty.
+	 */
+	public function test_the_enum_value_is_text_or_a_list() {
+		$this->assertSame( '5', Field_Types::enum_value( 5 ) );
+		$this->assertSame( '1.5', Field_Types::enum_value( 1.5 ) );
+		$this->assertSame(
+			array( 'a', 'b' ),
+			Field_Types::enum_value(
+				array(
+					'x' => 'a',
+					'y' => 'b',
+				)
+			)
+		); // phpcs:ignore WordPress.Arrays.MultipleStatementAlignment -- One line.
+		$this->assertSame( '', Field_Types::enum_value( new stdClass() ) );
+		$this->assertSame( '', Field_Types::enum_value( null ) );
+	}
+
+	/**
+	 * The enum drawing is editable unless it is told otherwise.
+	 */
+	public function test_render_enum_is_not_disabled_by_default() {
+		$field = array(
+			'type'    => 'enum',
+			'options' => array( 'a' => 'Option A' ),
+		);
+
+		$this->assertStringNotContainsString( 'disabled', Field_Types::render_enum( $field, 'n', 'i', 'a' ) );
+	}
+
+	/**
+	 * A cleaner that refuses a value without saying why gets the field's own name or label in the message.
+	 */
+	public function test_a_refusal_without_a_message_names_the_field() {
+		$sanitize = Field_Types::get( 'text' )['sanitize'];
+
+		$error = $sanitize( array( 'x' ), array( 'name' => 'f' ) );
+		$this->assertSame( 'The value for "f" is not valid.', $error->get_error_message() );
+		$this->assertSame( array( 'field' => 'f' ), $error->get_error_data() );
+
+		$error = $sanitize(
+			array( 'x' ),
+			array(
+				'name'  => 'f',
+				'label' => 'Nice name',
+			)
+		);
+		$this->assertSame( 'The value for "Nice name" is not valid.', $error->get_error_message() );
+
+		$error = Field_Types::get( 'boolean' )['sanitize']( array( 'x' ), array( 'name' => 'flag' ) );
+		$this->assertSame( 'The value for "flag" is not valid.', $error->get_error_message() );
+	}
+
+	/**
+	 * A type that has a render and no sanitize, or the other way, is ignored with a notice, and the others stay.
+	 */
+	public function test_a_type_with_one_half_is_ignored() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Field_Types::all' );
+		add_filter(
+			'sc_wpun_field_types',
+			static function ( $types ) {
+				$types['half_render']   = array( 'render' => '__return_empty_string' );
+				$types['half_sanitize'] = array( 'sanitize' => '__return_empty_string' );
+				return $types;
+			}
+		);
+
+		$types = Field_Types::all();
+
+		$this->assertArrayNotHasKey( 'half_render', $types );
+		$this->assertArrayNotHasKey( 'half_sanitize', $types );
+		$this->assertArrayHasKey( 'text', $types );
+	}
+
+	/**
+	 * A secret that is only spaces keeps the stored one, and the fields after it are still cleaned.
+	 */
+	public function test_a_blank_secret_keeps_the_stored_one_and_the_next_field_is_cleaned() {
+		$channel = $this->channel(
+			array(
+				'tok'   => array( 'type' => 'secret' ),
+				'after' => array( 'type' => 'text' ),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'tok'   => 'old',
+				'after' => 'x',
+			),
+			$channel->validate_settings(
+				array(
+					'tok'   => '   ',
+					'after' => 'x',
+				),
+				array( 'tok' => 'old' )
+			)
+		);
+	}
+
+	/**
+	 * A choice that is not one of the options says so, with the name of the field.
+	 */
+	public function test_a_bad_choice_names_the_field() {
+		$error = Field_Types::get( 'enum' )['sanitize'](
+			'nope',
+			array(
+				'name'    => 'pick',
+				'options' => array( 'a' => 'A' ),
+			)
+		);
+
+		$this->assertSame( 'The choice for "pick" is not valid.', $error->get_error_message() );
+	}
+
+	// The exact markup of the controls (#640).
+
+	/**
+	 * A list of choices in a select: the hidden input, the attributes in order, every option closed.
+	 */
+	public function test_the_multiple_select_markup() {
+		$field = array(
+			'type'     => 'enum',
+			'display'  => 'select',
+			'multiple' => true,
+			'required' => true,
+			'options'  => array(
+				'a' => 'A',
+				'b' => 'B',
+			),
+		);
+
+		$this->assertSame(
+			'<input type="hidden" name="opt[x]" value="" disabled="disabled" />'
+			. '<select id="opt-x" name="opt[x][]" multiple="multiple" disabled="disabled" aria-describedby="desc" aria-invalid="true" aria-required="true">'
+			. '<option value="a">A</option><option value="b" selected="selected">B</option></select>',
+			Field_Renderer::enum( $field, 'opt[x]', 'opt-x', array( 'b' ), true, 'desc', array(), 'Bad' )
+		);
+		$this->assertSame(
+			'<select id="s" name="s"><option value="1">One</option></select>',
+			Field_Renderer::enum(
+				array(
+					'type'    => 'select',
+					'options' => array( 1 => 'One' ),
+				),
+				's',
+				's',
+				''
+			)
+		);
+	}
+
+	/**
+	 * A radio group: the fieldset with its role and describing ids, the legend, and the labels apart by a line break.
+	 */
+	public function test_the_radio_group_markup() {
+		$field = array(
+			'type'     => 'enum',
+			'display'  => 'radio',
+			'label'    => 'Pick',
+			'required' => true,
+			'options'  => array(
+				'a' => 'Option A',
+				'b' => 'Option B',
+			),
+		);
+
+		$this->assertSame(
+			'<fieldset id="i" role="radiogroup" aria-required="true" aria-describedby="d" aria-invalid="true">'
+			. '<legend class="screen-reader-text"><span>Pick <span class="description">(required)</span></span></legend>'
+			. '<label for="i_0"><input type="radio" id="i_0" name="n" value="a" disabled="disabled" /> Option A</label><br />'
+			. '<label for="i_1"><input type="radio" id="i_1" name="n" value="b" checked="checked" disabled="disabled" /> Option B</label></fieldset>',
+			Field_Renderer::enum( $field, 'n', 'i', 'b', true, 'd', array(), 'E' )
+		);
+	}
+
+	/**
+	 * An error follows the control in a closed paragraph that the control points to.
+	 */
+	public function test_the_error_paragraph_is_closed_and_linked() {
+		$this->assertSame(
+			'<input type="text" class="regular-text" id="i" name="n" value="v" aria-describedby="d i-error" aria-invalid="true" />'
+			. '<p class="sc-wpun-field-error" id="i-error"><strong>Error:</strong> Bad</p>',
+			Field_Renderer::field( array( 'type' => 'text' ), 'n', 'i', 'v', false, 'd', array(), 'Bad' )
+		);
+	}
+
+	/**
+	 * The controls are enabled unless they are asked to be disabled, and keep their attributes in order.
+	 */
+	public function test_the_controls_markup_in_order() {
+		$this->assertSame( '<input type="text" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::email_list( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="number" class="small-text" id="i" name="n" value="3" />', Field_Renderer::number( array(), 'n', 'i', 3 ) );
+		$this->assertSame( '<textarea class="large-text" rows="5" id="i" name="n">v</textarea>', Field_Renderer::textarea( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" />', Field_Renderer::secret( array(), 'n', 'i', '' ) );
+
+		$this->assertSame(
+			'<input type="number" class="small-text" id="i" name="n" value="3" min="1" max="10" disabled="disabled" aria-required="true" aria-describedby="d" aria-invalid="true" />',
+			Field_Renderer::number(
+				array(
+					'min'      => 1,
+					'max'      => 10,
+					'required' => true,
+				),
+				'n',
+				'i',
+				3,
+				true,
+				'd',
+				'Bad'
+			)
+		);
+		$this->assertSame(
+			'<textarea class="large-text" rows="5" id="i" name="n" disabled="disabled" aria-describedby="d">a &amp; b</textarea>',
+			Field_Renderer::textarea( array(), 'n', 'i', 'a & b', true, 'd' )
+		);
+		$this->assertSame(
+			'<textarea class="large-text" rows="5" autocomplete="off" spellcheck="false" id="i" name="n" disabled="disabled" aria-describedby="d"></textarea>',
+			Field_Renderer::textarea( array( 'secret' => true ), 'n', 'i', 'saved', true, 'd' )
+		);
+	}
+
+	/**
+	 * A secret that is saved says so, and names the box that clears it; one that is not saved, or false, says nothing.
+	 */
+	public function test_the_saved_secret_markup() {
+		$field = array(
+			'type'  => 'secret',
+			'label' => 'Token',
+		);
+
+		$this->assertSame(
+			'<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" aria-describedby="i-saved d" />'
+			. '<p class="description" id="i-saved">A value is saved. Leave this empty to keep it, or type a new value to replace it.</p>'
+			. '<label for="i__clear"><input type="checkbox" id="i__clear" name="n__clear" value="1" /> Clear the saved value of Token</label>',
+			Field_Renderer::secret( $field, 'n', 'i', 'saved', false, 'd' )
+		);
+
+		$bare = '<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" />';
+		$this->assertSame( $bare, Field_Renderer::secret( $field, 'n', 'i', false ) );
+		$this->assertSame( $bare, Field_Renderer::field( $field, 'n', 'i', false ) );
+	}
+
+	/**
+	 * The checkbox of a boolean has its describing and disabled attributes in order, and the label closed.
+	 */
+	public function test_the_boolean_checkbox_markup() {
+		$this->assertSame(
+			'<input type="hidden" name="n" value="0" disabled="disabled" />'
+			. '<label for="i"><input type="checkbox" id="i" name="n" value="1" checked="checked" disabled="disabled" aria-describedby="d" aria-invalid="true" /> Yes please</label>',
+			Field_Renderer::boolean(
+				array(
+					'type'   => 'boolean',
+					'labels' => array( 'on' => 'Yes please' ),
+				),
+				'n',
+				'i',
+				true,
+				true,
+				'd',
+				'Bad'
+			)
+		);
+	}
+
+	/**
+	 * A list of choices skips a value that is not text or a number, and the text and URL controls are enabled by default.
+	 */
+	public function test_nested_values_and_the_default_state_of_text_and_url() {
+		$field = array(
+			'type'    => 'enum',
+			'display' => 'select',
+			'options' => array(
+				'a' => 'A',
+				'b' => 'B',
+			),
+		);
+
+		$this->assertStringContainsString( '<option value="a" selected="selected">A</option>', Field_Renderer::enum( $field, 'n', 'i', array( 'a', array( 'b' ) ) ) );
+		$this->assertStringNotContainsString( 'selected="selected">B', Field_Renderer::enum( $field, 'n', 'i', array( 'a', array( 'b' ) ) ) );
+		$this->assertSame( '<input type="text" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::text( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="url" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::url( array(), 'n', 'i', 'v' ) );
 	}
 }

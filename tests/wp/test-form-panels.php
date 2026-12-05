@@ -415,6 +415,67 @@ class Test_Form_Panels extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A bad entry does not stop the ones after it.
+	 */
+	public function test_a_bad_entry_does_not_stop_the_next() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Channel::get_form_panels_filtered' );
+		$this->channel->panels = array(
+			'bad'    => array( 'content' => 'no label' ),
+			'plain'  => array( 'label' => 'Plain' ),
+			'good'   => array(
+				'label' => 'Good',
+				'icon'  => 'dashicons-admin-tools',
+			),
+			'alsook' => array( 'label' => 'Also' ),
+		);
+
+		$panels = $this->channel->get_form_panels_filtered( new Channel_Instance( 'a', 'pnl', 'A', true ) );
+
+		$this->assertSame( array( 'plain', 'good', 'alsook' ), array_keys( $panels ) );
+		$this->assertSame( 'dashicons-admin-tools', $panels['good']['icon'] );
+	}
+
+	/**
+	 * A channel that adds nothing has no fields, groups or panels, and they can be asked for.
+	 */
+	public function test_the_defaults_of_a_channel_are_public() {
+		$channel = new class() extends \WPUN\Channel {
+			/**
+			 * Type.
+			 *
+			 * @return string
+			 */
+			public function get_type(): string {
+				return 'bare';
+			}
+
+			/**
+			 * Label.
+			 *
+			 * @return string
+			 */
+			public function get_label(): string {
+				return 'Bare';
+			}
+
+			/**
+			 * Send.
+			 *
+			 * @param \WPUN\Notification     $notification What to deliver.
+			 * @param \WPUN\Channel_Instance $instance     The instance.
+			 * @return \WPUN\Delivery_Result
+			 */
+			public function send( \WPUN\Notification $notification, Channel_Instance $instance ): \WPUN\Delivery_Result {
+				return \WPUN\Delivery_Result::success();
+			}
+		};
+
+		$this->assertSame( array(), $channel->get_fields() );
+		$this->assertSame( array(), $channel->get_field_groups() );
+		$this->assertSame( array(), $channel->get_form_panels( new Channel_Instance( 'a', 'bare', 'A', true ) ) );
+	}
+
+	/**
 	 * The filter adds and removes panels, and receives the instance and the channel.
 	 */
 	public function test_the_filter_adds_and_removes_panels() {
@@ -853,5 +914,30 @@ class Test_Form_Panels extends WPUN_Test_Case {
 		$xpath = $this->form( 'new', 'webhook' );
 		$this->assertSame( 1, $xpath->query( '//details[contains(@class,"sc-wpun-form-panel-details")]/summary[normalize-space()="Preview"]' )->length );
 		$this->assertSame( 1, $xpath->query( '//details//dl[@class="sc-wpun-preview"]' )->length );
+	}
+
+	/**
+	 * The deliverability panel is two paragraphs, each link says its text and that it opens in a new tab.
+	 */
+	public function test_the_deliverability_panel_has_its_text_and_links() {
+		$panels = ( new Email_Channel() )->get_form_panels_filtered( new Channel_Instance( 'email', 'email', 'Email', true ) );
+		$panel  = $panels['deliverability'];
+
+		$this->assertSame( 'Make sure update emails arrive', $panel['label'] );
+		$this->assertSame( 1, preg_match( '#^<p>.*</p><p><a [^>]*>Read how<span class="screen-reader-text"> \(opens in a new tab\)</span></a></p>$#s', $panel['content'] ), $panel['content'] );
+		foreach ( array( 'FluentSMTP' => 'fluent-smtp', 'WP Mail SMTP' => 'wp-mail-smtp', 'Post SMTP' => 'post-smtp' ) as $text => $slug ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			$this->assertStringContainsString( '<a href="https://wordpress.org/plugins/' . $slug . '/" target="_blank" rel="noopener noreferrer">' . $text . '<span class="screen-reader-text">', $panel['content'] );
+		}
+	}
+
+	/**
+	 * The switch every instance has says what it does.
+	 */
+	public function test_the_enabled_field_has_its_labels() {
+		$field = \WPUN\Channel::enabled_field();
+
+		$this->assertSame( 'boolean', $field['type'] );
+		$this->assertSame( 'Enabled', $field['label'] );
+		$this->assertSame( array( 'on' => 'Send notifications through this channel' ), $field['labels'] );
 	}
 }

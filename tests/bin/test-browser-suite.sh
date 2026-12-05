@@ -79,6 +79,9 @@ grep -Fq -- "-p wpun-flows-12345678 -f tests/flows/compose.yml " "$log" || fail 
 : > "$log"
 ( WPUN_TOKEN=12345678 run tests/dast/run.sh ) || fail "dast failed"
 grep -Fq -- "-p wpun-dast-12345678 -f tests/dast/compose.yml" "$log" || fail "dast project wrong"
+: > "$log"
+( WPUN_TOKEN=12345678 DAST_MULTISITE=1 run tests/dast/run.sh ) || fail "dast-ms failed"
+grep -Fq -- "-p wpun-dast-ms-12345678 -f tests/dast/compose.yml -f tests/dast/compose.multisite.yml" "$log" || fail "dast-ms project or files wrong: $(head -n 2 "$log")"
 
 # ----- The lock -----
 
@@ -113,6 +116,10 @@ status=0
 run tests/dast/run.sh || status=$?
 [ "$status" -ne 0 ] || fail "a second dast run passed"
 grep -Fq "make dast cannot start: make dast is already running" "$work/out" || fail "wrong message for dast: $(cat "$work/out")"
+status=0
+DAST_MULTISITE=1 run tests/dast/run.sh || status=$?
+[ "$status" -ne 0 ] || fail "a dast-ms run passed beside a dast run"
+grep -Fq "make dast-ms cannot start: make dast is already running" "$work/out" || fail "wrong message for dast-ms: $(cat "$work/out")"
 rm -rf "$repo/build/locks/dast"
 
 # A lock from a killed run (its PID is gone) is taken over, and released at the end.

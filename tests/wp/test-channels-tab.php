@@ -73,16 +73,26 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The tab, as the HTML the screen prints.
+	 *
+	 * @return string
+	 */
+	private function tab_html(): string {
+		$_GET['tab'] = 'channels';
+		sc_wpun()->settings_page()->admin_settings_init();
+		ob_start();
+		sc_wpun()->settings_page()->settings_page();
+
+		return (string) ob_get_clean();
+	}
+
+	/**
 	 * The tab, parsed.
 	 *
 	 * @return DOMXPath
 	 */
 	private function tab(): DOMXPath {
-		$_GET['tab'] = 'channels';
-		sc_wpun()->settings_page()->admin_settings_init();
-		ob_start();
-		sc_wpun()->settings_page()->settings_page();
-		$html = (string) ob_get_clean();
+		$html = $this->tab_html();
 
 		$doc = new DOMDocument();
 		libxml_use_internal_errors( true );
@@ -359,6 +369,78 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The empty list says what a channel is, in a paragraph of its own.
+	 */
+	public function test_the_empty_list_text() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_channels' );
+
+		$this->assertStringContainsString( '<p class="sc-wpun-no-channels">No channels are set up yet. A channel is where the update notifications are sent, for example an email address.</p>', $this->tab_html() );
+	}
+
+	/**
+	 * The table has a caption for screen readers, and the add link goes to the picker.
+	 */
+	public function test_the_table_has_a_caption() {
+		$xpath   = $this->tab();
+		$caption = $xpath->query( '//table[contains(@class,"sc-wpun-channels")]/caption[@class="screen-reader-text"]' );
+
+		$this->assertSame( 1, $caption->length );
+		$this->assertSame( 'Channels', $caption->item( 0 )->textContent );
+	}
+
+	/**
+	 * The Delete link goes to the confirmation of its row, and the row actions are closed before the cell is.
+	 */
+	public function test_the_delete_link_and_the_closed_row_actions() {
+		$html  = $this->tab_html();
+		$xpath = $this->tab();
+
+		$link = $xpath->query( '//tr[@data-id="email"]//span[@class="trash"]/a' );
+		$this->assertSame( 'Delete', $link->item( 0 )->textContent );
+		$query = array();
+		wp_parse_str( (string) wp_parse_url( $link->item( 0 )->getAttribute( 'href' ), PHP_URL_QUERY ), $query );
+		$this->assertSame( 'delete', $query['action'] ?? null );
+		$this->assertSame( 'email', $query['id'] ?? null );
+		$this->assertSame( 'channels', $query['tab'] ?? null );
+
+		$this->assertStringContainsString( '>Delete</a></span></div>', $html );
+		$this->assertStringContainsString( '</span></div>', $html );
+		$this->assertSame( substr_count( $html, '<div class="row-actions">' ), substr_count( $html, '</span></div>' ) );
+	}
+
+	/**
+	 * The security token of the delete form is the one the handler checks.
+	 */
+	public function test_the_delete_confirmation_has_a_valid_token() {
+		sc_wpun_channels()->save( new Channel_Instance( 'second', 'email', 'Second', true, array( 'to' => 'a@example.org' ) ) );
+		$_GET['action'] = 'delete';
+		$_GET['id']     = 'second';
+		$token          = $this->tab()->query( '//div[contains(@class,"sc-wpun-confirm-delete")]//input[@name="_wpnonce"]' );
+
+		$this->assertSame( 1, $token->length );
+		$this->assertSame( 1, wp_verify_nonce( $token->item( 0 )->getAttribute( 'value' ), Channels_Tab::DELETE_ACTION . '_second' ) );
+		$this->assertSame( 'Delete', trim( $this->tab()->query( '//div[contains(@class,"sc-wpun-confirm-delete")]//button[@type="submit"]' )->item( 0 )->textContent ) );
+	}
+
+	/**
+	 * A hold or a wait that ends this second is over: only a later time is shown.
+	 */
+	public function test_a_hold_or_wait_that_is_over_is_not_shown() {
+		$now    = time();
+		$failed = array(
+			'success' => false,
+			'message' => 'No.',
+			'time'    => $now - 100,
+		);
+
+		$this->assertSame( 'Never', Channels_Tab::last_delivery_text( null, null, $now ) );
+		$this->assertStringNotContainsString( 'Held until', Channels_Tab::last_delivery_text( null, null, $now ) );
+		$this->assertStringContainsString( 'Held until', Channels_Tab::last_delivery_text( null, null, $now + 100 ) );
+		$this->assertStringNotContainsString( 'Rate limited', Channels_Tab::last_delivery_text( $failed, $now ) );
+		$this->assertStringContainsString( 'Rate limited', Channels_Tab::last_delivery_text( $failed, $now + 100 ) );
+	}
+
+	/**
 	 * An instance whose module is not registered is not listed, and every action treats it as missing.
 	 */
 	public function test_an_unavailable_instance_is_hidden_and_untouched() {
@@ -632,6 +714,32 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 
 		unset( $_GET['action'], $_GET['id'] );
 		$this->assertSame( 0, $this->tab()->query( '//tr[@data-id="second"]' )->length );
+	}
+
+	/**
+	 * An instance that another request deleted after this one found it is reported as gone, not as deleted.
+	 */
+	public function test_delete_of_an_instance_that_vanished_meanwhile() {
+		sc_wpun_channels()->save( new Channel_Instance( 'second', 'email', 'Second', true, array( 'to' => 'a@example.org' ) ) );
+		add_filter(
+			'sc_wpun_get_options_filter',
+			static function ( $value, $name ) {
+				if ( 'sc_wpun_channels' === $name && is_array( $value ) && false !== strpos( wp_debug_backtrace_summary(), 'Channel_Store->delete' ) ) {
+					unset( $value['second'] );
+				}
+
+				return $value;
+			},
+			10,
+			2
+		);
+
+		$this->post( Channels_Tab::DELETE_ACTION, 'second' );
+		$this->assertTrue( sc_wpun()->channels_tab()->process_delete() );
+
+		$notice = $this->notice();
+		$this->assertFalse( $notice['success'] );
+		$this->assertSame( 'There is no such channel.', $notice['message'] );
 	}
 
 	/**
@@ -1075,5 +1183,114 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 		restore_current_blog();
 
 		$this->assertSame( 'Only here', sc_wpun()->notices()->take()['message'] );
+	}
+
+	/**
+	 * A notice with no site, or for another site, is not given, and only the second is left in place for that site.
+	 */
+	public function test_a_notice_of_no_site_or_another_site_is_not_given() {
+		$user = get_current_user_id();
+		$key  = \WPUN\Admin\Notices::META_KEY;
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'No site',
+				'time'    => time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Elsewhere',
+				'site'    => get_current_blog_id() + 100,
+				'time'    => time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+		$this->assertNotEmpty( get_user_meta( $user, $key, true ), 'It stays for the site it belongs to.' );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'No time',
+				'site'    => get_current_blog_id(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Time as text',
+				'site'    => get_current_blog_id(),
+				'time'    => (string) time(),
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'site' => get_current_blog_id(),
+				'time' => time(),
+			)
+		);
+		$this->assertSame(
+			array(
+				'success' => false,
+				'message' => '',
+			),
+			sc_wpun()->notices()->take()
+		);
+	}
+
+	/**
+	 * A notice is still given until it is five minutes old.
+	 */
+	public function test_a_notice_is_fresh_for_five_minutes() {
+		$user   = get_current_user_id();
+		$key    = \WPUN\Admin\Notices::META_KEY;
+		$before = time();
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Old enough',
+				'site'    => get_current_blog_id(),
+				'time'    => $before - 5 * MINUTE_IN_SECONDS,
+			)
+		);
+		$notice = sc_wpun()->notices()->take();
+
+		if ( time() === $before ) {
+			$this->assertSame( 'Old enough', $notice['message'] );
+		} else {
+			$this->assertNull( $notice );
+		}
+
+		update_user_meta(
+			$user,
+			$key,
+			array(
+				'success' => true,
+				'message' => 'Too old',
+				'site'    => get_current_blog_id(),
+				'time'    => time() - 5 * MINUTE_IN_SECONDS - 5,
+			)
+		);
+		$this->assertNull( sc_wpun()->notices()->take() );
 	}
 }

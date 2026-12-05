@@ -111,6 +111,22 @@ class Test_Check_Isolation extends WPUN_Test_Case {
 	}
 
 	/**
+	 * An instance whose fields cannot be read has its values in doubt, so the public helper reports it as misconfigured.
+	 */
+	public function test_instance_problems_reports_a_module_whose_fields_throw() {
+		$channel = new Test_Throwing_Fields_Channel( 'boom' );
+		sc_wpun()->channels()->register( $channel );
+		sc_wpun_channels()->save( new Channel_Instance( 'broken', 'boom', 'Broken', true, array( 'behaviour' => 'succeed' ) ) );
+		$this->assertSame( array(), sc_wpun_instance_problems( 'broken' ) );
+		$channel->explode = true;
+
+		$problems = $this->capture( static fn() => sc_wpun_instance_problems( 'broken' ) );
+
+		$this->assertSame( array( 'misconfigured' ), $problems );
+		$this->assertStringNotContainsString( 'secret-xyz', implode( ' ', $this->notices ), 'The message is not logged.' );
+	}
+
+	/**
 	 * An instance whose channel cannot list its fields can still be saved, and a value supplied for it from outside
 	 * the database is still never written: `enabled` and the setting keep what was stored before.
 	 */

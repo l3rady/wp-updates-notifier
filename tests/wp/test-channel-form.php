@@ -333,6 +333,7 @@ class Test_Channel_Form extends WPUN_Test_Case {
 		$this->assertStringContainsString( 'Sends the notification to one or more email addresses.', $this->text( $xpath, '//li[@data-type="email"]' ) );
 		$this->assertSame( 1, $xpath->query( '//a[contains(@class,"button")][text()="Cancel"]' )->length );
 		$this->assertSame( 0, $xpath->query( '//table' )->length, 'Only the picker is drawn.' );
+		$this->assertSame( 'Choose where the update notifications are to be sent.', $this->text( $xpath, '//div[@class="sc-wpun-module-picker"]/p' ) );
 	}
 
 	/**
@@ -1786,5 +1787,518 @@ class Test_Channel_Form extends WPUN_Test_Case {
 		$this->assertStringContainsString( 'On the General tab, plugins are not checked.', $this->routing_description( $xpath, 'scope' ) );
 		$this->assertStringNotContainsString( 'themes are not', $this->routing_description( $xpath, 'scope' ) );
 		$this->assertStringContainsString( 'only major releases are checked', $this->routing_description( $xpath, 'core' ) );
+	}
+
+	// Paths that are hard to reach.
+
+	/**
+	 * With no module registered the picker says so and offers nothing to choose.
+	 */
+	public function test_the_picker_without_modules() {
+		foreach ( array_keys( sc_wpun()->channels()->all() ) as $type ) {
+			sc_wpun()->channels()->unregister( (string) $type );
+		}
+
+		$xpath = $this->page( array( 'action' => 'add' ) );
+
+		$this->assertSame( 'No channel modules are available.', $this->text( $xpath, '//div[contains(@class,"sc-wpun-module-picker")]/p' ) );
+		$this->assertSame( 0, $xpath->query( '//ul[contains(@class,"sc-wpun-modules")]' )->length );
+	}
+
+	/**
+	 * Only an instance that is listed may be edited.
+	 */
+	public function test_editable_says_why_an_instance_is_not() {
+		$form = sc_wpun()->channel_form();
+
+		$this->assertSame( 'There is no such channel.', $form->editable( 'nope' ) );
+		$this->assertIsArray( $form->editable( 'email' ) );
+	}
+
+	/**
+	 * An instance that another request deleted after the list was read is no longer there to edit.
+	 */
+	public function test_editable_notices_an_instance_deleted_meanwhile() {
+		$this->store_fixture();
+		$form = sc_wpun()->channel_form();
+		$this->assertIsArray( $form->editable( 'fixture' ) );
+
+		add_filter(
+			'sc_wpun_get_options_filter',
+			static function ( $value, $name ) {
+				if ( 'sc_wpun_channels' === $name && is_array( $value ) && false !== strpos( wp_debug_backtrace_summary(), 'stored_all' ) && false === strpos( wp_debug_backtrace_summary(), 'raw_all' ) ) {
+					unset( $value['fixture'] );
+				}
+
+				return $value;
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 'There is no such channel.', $form->editable( 'fixture' ) );
+	}
+
+	/**
+	 * A field of a module whose schema is not an array, or whose type is not registered, is left out of the form and the rest is drawn.
+	 */
+	public function test_a_field_that_cannot_be_drawn_is_left_out() {
+		$this->setExpectedIncorrectUsage( 'WPUN\\Field_Types::unknown' );
+		add_filter(
+			'sc_wpun_channel_fields',
+			static function ( $fields, $type ) {
+				if ( 'fixture' === $type ) {
+					$fields['junk']    = 'not a schema';
+					$fields['mystery'] = array(
+						'type'  => 'unregistered_widget_for_form_test',
+						'label' => 'Mystery',
+					);
+				}
+
+				return $fields;
+			},
+			10,
+			2
+		);
+
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+
+		$this->assertSame( 1, $xpath->query( '//input[@name="settings[name]"]' )->length, 'The other fields are drawn.' );
+		$this->assertSame( 0, $xpath->query( '//*[@name="settings[junk]"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//*[@name="settings[mystery]"]' )->length );
+	}
+
+	/**
+	 * A module whose validation returns neither settings nor an error fails the save with a general message and stores nothing.
+	 */
+	public function test_validation_that_returns_junk_is_an_error() {
+		$channel = new class() extends Test_Form_Channel {
+			/**
+			 * Its own type, as `fixture` is registered.
+			 *
+			 * @return string
+			 */
+			public function get_type(): string {
+				return 'fixture_junk';
+			}
+
+			/**
+			 * Neither settings nor an error.
+			 *
+			 * @param array $settings Settings.
+			 * @param array $stored   Stored.
+			 * @return mixed
+			 */
+			public function validate_settings( array $settings, array $stored = array() ) {
+				return 'junk';
+			}
+		};
+		sc_wpun()->channels()->register( $channel );
+		$this->post_fixture( array(), 'new', 'fixture_junk' );
+		$before = $this->snapshot();
+
+		$url = sc_wpun()->channel_form()->process_save();
+
+		$this->assertStringContainsString( 'action=new&type=fixture_junk', $url );
+		$this->assertSame( $before, $this->snapshot() );
+		$meta = get_user_meta( self::$admin_id, 'sc_wpun_channel_form', true );
+		$this->assertSame( 'The settings are not valid.', $meta['errors'][''] );
+
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture_junk',
+			)
+		);
+		$this->assertSame( 'The settings are not valid.', $this->text( $xpath, '//div[contains(@class,"sc-wpun-form-errors")]//li' ) );
+	}
+
+	/**
+	 * The form of a failed save keeps showing the switch that is in effect when the switch is set from outside.
+	 */
+	public function test_a_failed_save_keeps_an_outside_switch_as_it_is() {
+		$this->save_settings( array( 'email_notifications' => 0 ) );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_EMAIL__ENABLED' => 'true' ) );
+		$this->post_email(
+			array(
+				'enabled'  => null,
+				'settings' => array( 'to' => 'not-an-address' ),
+			)
+		);
+		sc_wpun()->channel_form()->process_save();
+
+		$xpath = $this->edit_page();
+
+		$this->assertSame( 1, $xpath->query( '//input[@name="enabled"][@type="checkbox"][@checked]' )->length, 'It shows the value in effect, not the posted one.' );
+		$this->assertSame( 'not-an-address', $xpath->query( '//input[@name="settings[to]"]' )->item( 0 )->getAttribute( 'value' ), 'The rest of the posted form is kept.' );
+	}
+
+	// What a failed save shows again, and what the form prints.
+
+	/**
+	 * The user meta a failed save left, without reading it away.
+	 *
+	 * @return array
+	 */
+	private function remembered(): array {
+		$meta = get_user_meta( self::$admin_id, 'sc_wpun_channel_form', true );
+
+		return is_array( $meta ) ? $meta : array();
+	}
+
+	/**
+	 * The form of a new channel that failed to save comes back with the switch, the box and the routing as they were posted.
+	 */
+	public function test_a_failed_new_form_comes_back_as_posted() {
+		$this->post_fixture(
+			array(
+				'enabled'      => '1',
+				'skip_pending' => '1',
+				'routing'      => array(
+					'scope' => 'active',
+					'core'  => 'major',
+				),
+				'settings'     => array( 'name' => '' ),
+			)
+		);
+		$this->assertNotNull( sc_wpun()->channel_form()->process_save() );
+		$this->assertSame( 'new:fixture', $this->remembered()['form'] );
+
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+		$this->assertSame( 1, $xpath->query( '//input[@name="enabled"][@checked]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="skip_pending"][@checked]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="routing[scope]"][@value="active"][@checked]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="routing[core]"][@value="major"][@checked]' )->length );
+		$this->assertSame( 0, $xpath->query( '//input[@name="routing[scope]"][@value="all"][@checked]' )->length );
+
+		$this->post_fixture( array( 'settings' => array( 'name' => '' ) ) );
+		$this->assertNotNull( sc_wpun()->channel_form()->process_save() );
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+		$this->assertSame( 0, $xpath->query( '//input[@name="enabled"][@checked]' )->length );
+		$this->assertSame( 0, $xpath->query( '//input[@name="skip_pending"][@checked]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="routing[core]"][@value="all"][@checked]' )->length );
+	}
+
+	/**
+	 * A fresh new form has the box unticked and the switch off.
+	 */
+	public function test_a_fresh_new_form_has_nothing_ticked() {
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+
+		$this->assertSame( 1, $xpath->query( '//input[@name="skip_pending"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//input[@name="skip_pending"][@checked]' )->length );
+		$this->assertSame( 0, $xpath->query( '//input[@name="enabled"][@checked]' )->length );
+	}
+
+	/**
+	 * The routing that was not posted stays as it is stored, and what was posted wins.
+	 */
+	public function test_a_failed_edit_keeps_the_stored_routing_that_was_not_posted() {
+		$email = sc_wpun_channels()->get( 'email' );
+		sc_wpun_channels()->save( $email->with_routing( array( 'core' => 'major' ) ) );
+
+		$this->post_email( array( 'settings' => array( 'to' => 'not-an-address' ) ) );
+		unset( $_POST['routing']['core'] );
+		$_POST['routing']['scope'] = 'active';
+		$this->assertNotNull( sc_wpun()->channel_form()->process_save() );
+
+		$xpath = $this->edit_page();
+		$this->assertSame( 1, $xpath->query( '//input[@name="routing[core]"][@value="major"][@checked]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="routing[scope]"][@value="active"][@checked]' )->length );
+	}
+
+	/**
+	 * A switch set from outside is shown as it is in effect, even when the remembered form says otherwise.
+	 */
+	public function test_an_outside_switch_wins_over_the_remembered_form() {
+		$this->save_settings( array( 'email_notifications' => 0 ) );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_EMAIL__ENABLED' => 'true' ) );
+		$this->post_email( array( 'settings' => array( 'to' => 'not-an-address' ) ) );
+		sc_wpun()->channel_form()->process_save();
+
+		$meta                      = $this->remembered();
+		$meta['values']['enabled'] = false;
+		update_user_meta( self::$admin_id, 'sc_wpun_channel_form', $meta );
+
+		$this->assertSame( 1, $this->edit_page()->query( '//input[@name="enabled"][@checked]' )->length );
+	}
+
+	/**
+	 * A failed save remembers the switch as it was understood: invalid text is off, and an outside switch is what is in effect.
+	 */
+	public function test_a_failed_save_remembers_the_switch_as_understood() {
+		$this->post_email( array( 'enabled' => 'maybe' ) );
+		sc_wpun()->channel_form()->process_save();
+		$this->assertFalse( $this->remembered()['values']['enabled'] );
+		$xpath = $this->edit_page();
+		$this->assertSame( 0, $xpath->query( '//input[@name="enabled"][@checked]' )->length );
+		$this->assertSame( 'true', $xpath->query( '//input[@id="sc_wpun_channel_enabled"]' )->item( 0 )->getAttribute( 'aria-invalid' ) );
+		$this->assertStringStartsWith( 'Error:', $this->text( $xpath, '//p[@id="sc_wpun_channel_enabled-error"]' ) );
+
+		$this->add_source( array( 'SC_WPUN_CHANNEL_EMAIL__ENABLED' => 'true' ) );
+		$this->save_settings( array( 'email_notifications' => 0 ) );
+		$this->post_email( array( 'settings' => array( 'to' => 'not-an-address' ) ) );
+		sc_wpun()->channel_form()->process_save();
+		$this->assertTrue( $this->remembered()['values']['enabled'] );
+	}
+
+	/**
+	 * A switch from outside is not checked as posted, on an edit or on a new form.
+	 */
+	public function test_an_outside_switch_is_not_validated_as_posted() {
+		$this->save_settings( array( 'email_notifications' => 0 ) );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_EMAIL__ENABLED' => 'true' ) );
+
+		$this->post_email( array( 'enabled' => 'maybe' ) );
+		$this->assertStringNotContainsString( 'action=edit', (string) sc_wpun()->channel_form()->process_save() );
+		$this->assertSame( array(), $this->remembered() );
+		$this->assertTrue( sc_wpun()->notices()->take()['success'] );
+
+		$this->post_email( array( 'enabled' => 'maybe' ), 'new' );
+		$this->assertStringContainsString( 'action=new', (string) sc_wpun()->channel_form()->process_save() );
+		$this->assertArrayHasKey( 'enabled', $this->remembered()['errors'] );
+	}
+
+	/**
+	 * A setting from outside is validated with the value in effect, as the form does not submit it.
+	 */
+	public function test_an_outside_setting_is_validated_with_its_value_in_effect() {
+		$this->store_fixture( 'fixture', array( 'name' => '' ), true );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_FIXTURE__NAME' => 'Outside name' ) );
+		$this->post_fixture( array( 'label' => 'Renamed' ), 'edit', 'fixture' );
+		unset( $_POST['settings']['name'] );
+
+		$this->assertStringNotContainsString( 'action=edit', (string) sc_wpun()->channel_form()->process_save() );
+		$this->assertSame( array(), $this->remembered() );
+		$this->assertSame( 'Renamed', $this->raw( 'fixture' )['label'] );
+		$this->assertSame( '', $this->raw( 'fixture' )['settings']['name'], 'The outside value is not written.' );
+	}
+
+	/**
+	 * A request with a mode that is neither new nor edit changes nothing, even with a token for it.
+	 */
+	public function test_an_unknown_mode_changes_nothing_even_with_a_token() {
+		$this->post_email( array( 'mode' => 'delete', 'label' => 'Hijacked' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$_POST['_wpnonce'] = wp_create_nonce( Channel_Form::SAVE_ACTION . '_delete_email' );
+
+		$this->assertNull( sc_wpun()->channel_form()->process_save() );
+		$this->assertSame( 'Email', sc_wpun_channels()->get( 'email' )->get_label() );
+		$this->assertNull( sc_wpun()->notices()->take() );
+	}
+
+	/**
+	 * A saved channel says so in a success notice.
+	 */
+	public function test_a_saved_channel_gives_a_success_notice() {
+		$this->post_email( array( 'label' => 'Renamed' ) );
+		sc_wpun()->channel_form()->process_save();
+		$notice = sc_wpun()->notices()->take();
+		$this->assertTrue( $notice['success'] );
+		$this->assertSame( 'Renamed saved.', $notice['message'] );
+
+		$this->post_email( array( 'label' => 'Another' ), 'new' );
+		sc_wpun()->channel_form()->process_save();
+		$notice = sc_wpun()->notices()->take();
+		$this->assertTrue( $notice['success'] );
+		$this->assertSame( 'Another added.', $notice['message'] );
+	}
+
+	/**
+	 * The ID row, the section headings and the skip box are exact markup: closed paragraphs, the icon first, the box described.
+	 */
+	public function test_the_channel_form_markup_is_exact() {
+		$new = $this->html(
+			array(
+				'action' => 'new',
+				'type'   => 'email',
+			)
+		);
+		$this->assertStringContainsString( '<p class="description">The id is made from the label when the channel is saved and cannot be changed afterwards.</p>', $new );
+		$this->assertStringContainsString(
+			'<label for="sc_wpun_channel_skip_pending"><input type="checkbox" id="sc_wpun_channel_skip_pending" name="skip_pending" value="1" aria-describedby="sc_wpun_channel_skip_pending-description" /> Don&#039;t send the updates that are already waiting</label>'
+			. '<p class="description" id="sc_wpun_channel_skip_pending-description">Only updates that appear after the channel is switched on are sent. Applies when the channel is saved switched on.</p>',
+			$new
+		);
+
+		$edit = $this->html(
+			array(
+				'action' => 'edit',
+				'id'     => 'email',
+			)
+		);
+		$this->assertStringContainsString( '<code class="sc-wpun-channel-id">email</code><p class="description">Constants for this channel start with <code>SC_WPUN_CHANNEL_EMAIL__</code></p>', $edit );
+
+		$icon = '<span class="dashicons dashicons-admin-settings" aria-hidden="true"></span>';
+		$this->assertStringContainsString( '<fieldset class="sc-wpun-form-section"><legend><h3>' . $icon . 'Settings</h3></legend>', $this->html( array( 'action' => 'new', 'type' => 'fixture' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+	}
+
+	/**
+	 * The skip box is ticked again after a failed save, with the attribute in the tag.
+	 */
+	public function test_the_skip_box_is_ticked_inside_its_tag() {
+		$this->post_fixture(
+			array(
+				'skip_pending' => '1',
+				'settings'     => array( 'name' => '' ),
+			)
+		);
+		sc_wpun()->channel_form()->process_save();
+
+		$html = $this->html(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<input type="checkbox" id="sc_wpun_channel_skip_pending" name="skip_pending" value="1" aria-describedby="sc_wpun_channel_skip_pending-description" checked=\'checked\' /> Don#', $html );
+		$this->assertSame( 1, substr_count( $html, "checked='checked'" ), 'The attribute is returned into the tag, not printed on its own.' );
+	}
+
+	/**
+	 * A default of a field is in the new form, and in an edit form of an instance that has no value for it.
+	 */
+	public function test_defaults_fill_the_form() {
+		add_filter(
+			'sc_wpun_channel_fields',
+			static function ( $fields, $type ) {
+				if ( 'fixture' === $type ) {
+					$fields['note']['default'] = 'Default note';
+				}
+
+				return $fields;
+			},
+			10,
+			2
+		);
+
+		$seen = null;
+		add_filter(
+			'sc_wpun_channel_form_panels',
+			static function ( $panels, $instance ) use ( &$seen ) {
+				$seen = $instance->get_settings();
+
+				return $panels;
+			},
+			10,
+			2
+		);
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+		$this->assertSame( 'Default note', $xpath->query( '//input[@name="settings[note]"]' )->item( 0 )->getAttribute( 'value' ) );
+		$this->assertSame( 'Default note', $seen['note'] ?? null, 'The panels of a new channel are drawn from the defaults too.' );
+
+		$this->store_fixture();
+		$xpath = $this->edit_page( 'fixture' );
+		$this->assertSame( 'Default note', $xpath->query( '//input[@name="settings[note]"]' )->item( 0 )->getAttribute( 'value' ) );
+	}
+
+	/**
+	 * A field that cannot be drawn does not stop the fields after it.
+	 */
+	public function test_fields_after_one_that_cannot_be_drawn_are_drawn() {
+		$this->setExpectedIncorrectUsage( 'WPUN\\Field_Types::unknown' );
+		add_filter(
+			'sc_wpun_channel_fields',
+			static function ( $fields, $type ) {
+				$first = array(
+					'junk'    => 'not a schema',
+					'mystery' => array(
+						'type'  => 'unregistered_widget_for_form_test',
+						'label' => 'Mystery',
+					),
+				);
+
+				return 'fixture' === $type ? $first + $fields : $fields;
+			},
+			10,
+			2
+		);
+
+		$xpath = $this->page(
+			array(
+				'action' => 'new',
+				'type'   => 'fixture',
+			)
+		);
+		$this->assertSame( 1, $xpath->query( '//input[@name="settings[name]"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//input[@name="settings[note]"]' )->length );
+	}
+
+	/**
+	 * The addresses follow the network context the form was given.
+	 */
+	public function test_the_form_uses_the_network_context_it_was_given() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * A fixed address.
+			 *
+			 * @param string $tab Tab.
+			 * @return string
+			 */
+			public function settings_url( string $tab = '' ): string {
+				return 'http://example.org/stub?tab=' . $tab;
+			}
+		};
+		$plugin  = sc_wpun();
+		$form    = new Channel_Form( $plugin->channel_store(), $plugin->channels(), $plugin->dispatcher(), $plugin->state(), $plugin->notices(), $plugin->settings(), $context );
+
+		$this->assertSame( 'http://example.org/stub?tab=channels&id=x', $form->tab_url( array( 'id' => 'x' ) ) );
+	}
+
+	/**
+	 * An instance whose module vanishes between the list and the lookup is reported as missing.
+	 */
+	public function test_editable_without_a_module_says_there_is_no_such_channel() {
+		$plugin   = sc_wpun();
+		$registry = new class() extends WPUN\Channel_Registry {
+			/**
+			 * No module.
+			 *
+			 * @param string $type Type.
+			 * @return WPUN\Channel|null
+			 */
+			public function get( string $type ): ?WPUN\Channel {
+				return null;
+			}
+		};
+		$form     = new Channel_Form( $plugin->channel_store(), $registry, $plugin->dispatcher(), $plugin->state(), $plugin->notices(), $plugin->settings() );
+
+		$this->assertSame( 'There is no such channel.', $form->editable( 'email' ) );
+	}
+
+	/**
+	 * An id that is a number is taken as text, so a new channel does not get it again.
+	 */
+	public function test_a_numeric_id_is_taken() {
+		sc_wpun_channels()->save( new Channel_Instance( '7', 'email', 'Seven', true, array( 'to' => 'a@example.org' ) ) );
+
+		$taken = sc_wpun()->channel_form()->taken_ids();
+
+		$this->assertContains( '7', $taken );
+		$this->assertSame( '7_2', Channel_Form::generate_id( '7', 'email', $taken ) );
 	}
 }

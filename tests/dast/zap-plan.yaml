@@ -1,26 +1,36 @@
 # OWASP ZAP automation plan for `make dast` (tests/dast/run.sh): a full run is defined by this file, with no clicking.
 # It attacks only the plugin's own surface on the throwaway site from tests/dast/compose.yml, as an administrator, then
 # probes the same URLs with no login. The run fails on any Medium or High alert, any failed test and any warning.
-# A single site only: why a multisite scan adds nothing is in docs/contributing/security-checks.md ("Multisite").
+# `make dast` scans a single site and `make dast-ms` the network admin of a multisite with the plugin network-activated.
+# The screens are the only URLs that differ: WPUN_SETTINGS and WPUN_PLUGINS (set on the zap service, in
+# tests/dast/compose.yml and compose.multisite.yml) name them, options-general and plugins on a single site,
+# network/settings and network/plugins on a network. The forms post to the main site's admin-post.php either way.
+# ZAP does not expand the variables in an alert filter's URL, so those match both screens.
 ---
 env:
   contexts:
     - name: wpun
       # Not the site root: the urls become part of the scope, and the scope is only the paths below.
       urls:
-        - http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier
+        - http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier
       # Only the plugin's screens and its admin-post.php handlers. Everything else (core screens, other plugins, the
       # login page itself) is out of scope.
       includePaths:
         # Not narrowed to ?page=wp-updates-notifier: a pattern with the query string did not match the screens'
         # entries in ZAP's site tree, and nothing was scanned. The requests and the spider only ever ask for that page.
-        - 'http://wordpress:8080/wp-admin/options-general\.php.*'
+        - 'http://wordpress:8080/wp-admin/${WPUN_SETTINGS}\.php.*'
         - 'http://wordpress:8080/wp-admin/admin-post\.php.*'
+        # The Plugins screen itself, with no query: it draws the signed mute, unmute and skip links, which go to
+        # admin-post.php, and posts the mute bulk actions back to itself. Its bulk form also carries core's actions;
+        # tests/dast/plugins-guard.php refuses those, so the scan cannot turn plugins off.
+        - 'http://wordpress:8080/wp-admin/${WPUN_PLUGINS}\.php'
       excludePaths:
         - '.*action=logout.*'
         - '.*wp-login\.php.*'
         # Other plugins' settings screens live in the same options-general.php.
         - '.*page=(?!wp-updates-notifier).*'
+        # Core's own links on the Plugins screen (activate, deactivate, delete, update): never crawled or attacked.
+        - '.*plugins\.php\?.*'
       authentication:
         method: form
         parameters:
@@ -63,13 +73,51 @@ jobs:
       # menu; none reaches a query. ZAP sees "manipulated results" because core puts a per-second timestamp
       # (`userSettings.time`) and the requested address (canonical link) into every admin page, so two requests never
       # match exactly. Checked by hand: the pages for `... AND 1=1` and `... AND 1=2` differ only in those two places.
-      # The admin-post.php handlers are not filtered.
       - ruleId: 40018
         ruleName: SQL Injection - Authentication Bypass
         newRisk: False Positive
         context: wpun
-        url: 'http://wordpress:8080/wp-admin/options-general\.php.*'
+        url: 'http://wordpress:8080/wp-admin/(options-general|network/settings)\.php.*'
         urlRegex: true
+
+      # Boolean SQL injection (40018) on the admin-post.php handlers and the Plugins screen, found once the active scan
+      # ran to the end. Each POST changes something (a channel saved or deleted, a mute removed, a plugin refused by
+      # tests/dast/plugins-guard.php), so the page the redirect ends on differs between ZAP's "true" and "false"
+      # requests whatever the payload. No request value reaches a query: the plugin's only SQL is the network lookup in
+      # class-network-actives.php and uninstall.php, neither reading the request. The error-based and time-based SQL
+      # injection rules are not filtered, and would show a real injection.
+      - ruleId: 40018
+        ruleName: SQL Injection - Authentication Bypass
+        newRisk: False Positive
+        context: wpun
+        url: 'http://wordpress:8080/wp-admin/(admin-post|plugins|network/plugins)\.php.*'
+        urlRegex: true
+
+      # Path traversal (6), only the probe that sends the script's own name (`admin-post.php`, `/admin-post.php`,
+      # `\admin-post.php`) and compares the answer with one for a name that does not exist. The handlers redirect after
+      # every POST, and the answers ZAP compares end on WordPress's own pages: admin-post.php with no action is an empty
+      # 200 (when the value is the referrer, `action` or a field the redirect keeps), anything else a page or a 404.
+      # No request value reaches a file function: the plugin only opens its own translation files (by the site's
+      # locale) and its own classes (by name, from code). The traversal payloads (../../etc/passwd and the like) are
+      # not filtered.
+      - ruleId: 6
+        ruleName: Path Traversal
+        newRisk: False Positive
+        context: wpun
+        url: 'http://wordpress:8080/wp-admin/admin-post\.php.*'
+        urlRegex: true
+        attack: '^[/\\]?admin-post\.php$'
+        attackRegex: true
+
+      # No anti-CSRF token (10202) in core's Screen Options form on the Plugins screen. It is core's, and it is checked
+      # with its own token, screenoptionnonce, a name ZAP does not know. The plugin's own forms are not filtered.
+      - ruleId: 10202
+        ruleName: Absence of Anti-CSRF Tokens
+        newRisk: False Positive
+        context: wpun
+        url: 'http://wordpress:8080/wp-admin/(network/)?plugins\.php.*'
+        urlRegex: true
+        evidence: "<form id='adv-settings' method='post'>"
 
       # Known-vulnerable server software (20020), which reads the PHP version from `X-Powered-By`. That header describes
       # the throwaway site's PHP image, not the plugin, and the image runs the newest patch release of its branch: the
@@ -90,35 +138,48 @@ jobs:
     parameters:
       user: admin
     requests:
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=general
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=general
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=add
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=add
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=new&type=email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=email
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=new&type=field_showcase
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=field_showcase
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_email
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_showcase
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_showcase
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=delete&id=dast_email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=webhook
+        responseCode: 200
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_webhook
+        responseCode: 200
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=slack
+        responseCode: 200
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_slack
+        responseCode: 200
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=muted
+        responseCode: 200
+      # The Plugins screen, for its mute, unmute and skip links.
+      - url: http://wordpress:8080/wp-admin/${WPUN_PLUGINS}.php
+        responseCode: 200
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=delete&id=dast_email
         responseCode: 200
       # A channel id and a type that do not exist: the error paths.
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=edit&id=nope
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=nope
         responseCode: 200
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=new&type=nope
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=nope
         responseCode: 200
       # Without a valid nonce each of these must be refused, not run.
       - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_check_now
     tests:
       - name: the login worked and the settings screen rendered
         type: url
-        url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels
+        url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels
         operator: or
         responseBodyRegex: 'sc-wpun'
         onFail: error
@@ -128,7 +189,7 @@ jobs:
       context: wpun
       user: admin
       # Start from the plugin's screen: the context keeps the crawl on the plugin's URLs.
-      url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels
+      url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels
       maxDuration: 3
       maxDepth: 5
       maxChildren: 0
@@ -141,7 +202,9 @@ jobs:
     parameters:
       context: wpun
       user: admin
-      maxScanDurationInMins: 10
+      # No limit on the whole scan: with one, the scan stopped part-way down the list of rules on every run, and the
+      # rules after that never ran. Each rule still stops after 2 minutes, so the run is bounded.
+      maxScanDurationInMins: 0
       maxRuleDurationInMins: 2
       threadPerHost: 8
     policyDefinition:
@@ -160,19 +223,21 @@ jobs:
   - type: requestor
     name: unauthenticated
     requests:
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=general
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=general
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=add
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=add
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=new&type=email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=new&type=email
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=edit&id=dast_email
         responseCode: 302
-      - url: http://wordpress:8080/wp-admin/options-general.php?page=wp-updates-notifier&tab=channels&action=delete&id=dast_email
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=channels&action=delete&id=dast_email
+        responseCode: 302
+      - url: http://wordpress:8080/wp-admin/${WPUN_SETTINGS}.php?page=wp-updates-notifier&tab=muted
         responseCode: 302
       - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_check_now
         responseCode: 400
@@ -185,6 +250,18 @@ jobs:
       - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_channel_duplicate
         responseCode: 400
       - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_channel_delete
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_save_settings
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_muted_add
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_muted_remove
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_mute
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_unmute
+        responseCode: 400
+      - url: http://wordpress:8080/wp-admin/admin-post.php?action=sc_wpun_skip
         responseCode: 400
       - url: http://wordpress:8080/wp-admin/admin-post.php
         method: POST
@@ -207,6 +284,16 @@ jobs:
       template: sarif-json
       reportDir: /zap/wrk/reports
       reportFile: zap.sarif
+      reportTitle: WP Updates Notifier DAST
+    risks: [high, medium, low]
+    confidences: [high, medium, low]
+
+  # Every alert with the request and response that raised it, so an alert can be checked without a second scan.
+  - type: report
+    parameters:
+      template: traditional-json-plus
+      reportDir: /zap/wrk/reports
+      reportFile: zap-report-full
       reportTitle: WP Updates Notifier DAST
     risks: [high, medium, low]
     confidences: [high, medium, low]

@@ -278,4 +278,88 @@ class Test_Renderer_Limits extends WPUN_Test_Case {
 		$without = Notification_Renderer::plain_text( $notification, $limit - 1 );
 		$this->assertSame( 9, $this->shown( $without ), 'Without the suffix everything fits in that length.' );
 	}
+
+	/**
+	 * With no limits given, every item is listed.
+	 */
+	public function test_without_limits_every_item_is_listed() {
+		foreach ( $this->formats as $format ) {
+			$text = call_user_func( array( Notification_Renderer::class, $format ), $this->notification( 3 ) );
+
+			$this->assertSame( 3, $this->shown( $text ), $format );
+			$this->assertStringNotContainsString( '…and', $text, $format );
+		}
+	}
+
+	/**
+	 * The length is counted in characters, not bytes.
+	 */
+	public function test_the_length_is_in_characters() {
+		foreach ( $this->formats as $format ) {
+			$notification = $this->notification( 6, 'Plugin é' );
+			$full         = $this->render_message( $format, $notification );
+			$this->assertGreaterThan( mb_strlen( $full ), strlen( $full ), 'It has multibyte characters.' );
+
+			$this->assertSame( $full, $this->render_message( $format, $notification, mb_strlen( $full ) ), $format . ': it fits.' );
+
+			$four = $this->render_message( $format, $notification, 0, 4 );
+			$this->assertSame( $four, $this->render_message( $format, $notification, mb_strlen( $four ) ), $format . ': four fit.' );
+		}
+	}
+
+	/**
+	 * The text of the line about the items left out, for a channel that builds its own message.
+	 */
+	public function test_the_more_items_text_is_public_and_text() {
+		$notification = $this->notification( 2 );
+
+		$this->assertSame( '…and 1 more', Notification_Renderer::more_items_text( 1, $notification ) );
+		$this->assertSame( '…and 5 more', Notification_Renderer::more_items_text( 5, $notification ) );
+
+		add_filter( 'sc_wpun_more_items_text', '__return_null' );
+		$this->assertSame( '', Notification_Renderer::more_items_text( 5, $notification ) );
+		remove_filter( 'sc_wpun_more_items_text', '__return_null' );
+
+		add_filter( 'sc_wpun_message_text', '__return_null' );
+		$this->assertSame( '', Notification_Renderer::plain_text( $notification ) );
+	}
+
+	/**
+	 * A link with no scheme is no web address, and PHP is given text to search.
+	 */
+	public function test_a_link_without_a_scheme_is_dropped_quietly() {
+		$this->assertSame( '', $this->run_failing_on_deprecation( static fn() => Notification_Renderer::web_url( 'example.org/page' ) ) );
+		$this->assertSame( 'https://example.org/page', Notification_Renderer::web_url( ' HTTPS://example.org/page ' ) );
+	}
+
+	/**
+	 * The three formats, in full, for an item with a link, a note and an important update, and an address to update at.
+	 */
+	public function test_the_formats_in_full() {
+		$item         = new Notification_Item(
+			array(
+				'type'            => 'plugin',
+				'key'             => 'plugin-1/plugin-1.php',
+				'name'            => 'Plugin *1*',
+				'current_version' => '1.0',
+				'new_version'     => '2.0',
+				'links'           => array(
+					'details' => 'https://example.org/plugin-1',
+					'other'   => 'javascript:alert(1)',
+				),
+				'notes'           => array( 'Needs <PHP> 9.0', 'Back up first.' ),
+			)
+		);
+		$notification = new Notification( 'My Site', 'https://example.org', 'https://example.org/wp-admin/update-core.php', array( $item ) );
+		$empty        = new Notification( 'My Site', 'https://example.org', '', array( $item ) );
+
+		$this->assertSame(
+			"**There are updates available for My Site (https://example\\.org)**\n\n- **Plugin \\*1\\*** from version 1\\.0 to 2\\.0 \\(important update\\)\n  - [Plugin \\*1\\* details](https://example.org/plugin-1)\n  - Plugin \\*1\\* Other\n  - Needs \\<PHP\\> 9\\.0\n  - Back up first\\.\n\nPlease visit [https://example\\.org/wp\\-admin/update\\-core\\.php](https://example.org/wp-admin/update-core.php) to update.",
+			Notification_Renderer::markdown( $notification )
+		);
+		$this->assertStringEndsWith( "\n\nPlease visit  to update.", Notification_Renderer::markdown( $empty ) );
+		$this->assertStringContainsString( '<li>Needs &lt;PHP&gt; 9.0</li><li>Back up first.</li></ul></li>', Notification_Renderer::html( $notification ) );
+		$this->assertStringContainsString( '<ul><li><a href="https://example.org/plugin-1">Plugin *1* details</a></li><li>Plugin *1* Other</li>', Notification_Renderer::html( $notification ) );
+		$this->assertStringContainsString( "\n  Needs <PHP> 9.0\n  Back up first.\n", Notification_Renderer::plain_text( $notification ) );
+	}
 }

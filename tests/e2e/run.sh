@@ -49,7 +49,8 @@ mkdir -p tests/e2e/reports
 # Start from nothing, in case an earlier run was killed.
 teardown
 
-compose up -d --build db wordpress
+# --wait: WP-CLI must not start before the WordPress container has copied core into the shared volume and is healthy.
+compose up -d --wait --build db wordpress
 compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-site-setup
 compose run --rm -T --entrypoint sh wp-cli /usr/local/bin/wpun-e2e-seed
 

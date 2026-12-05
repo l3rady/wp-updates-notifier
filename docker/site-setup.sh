@@ -87,18 +87,15 @@ elif [ "$(wp option get home)" != "$SITE_URL" ]; then
 	echo "Site URL changed to $SITE_URL"
 fi
 
-# SITE_MODE=dast (tests/dast/compose.yml, `make dast`) sets up the site the scanner will attack: production-like, with
-# no debug output, no developer tools and no object cache, and only the pieces of the plugin the scan needs.
+# SITE_MODE=dast (tests/dast/compose.yml, `make dast` and, as a network, `make dast-ms`) sets up the site the scanner
+# will attack: production-like, with no debug output, no developer tools and no object cache, and only the pieces of
+# the plugin the scan needs.
 # SITE_MODE=e2e (tests/e2e/compose.yml, `make a11y`) sets up the same, for the browser checks: debugging output and
 # developer tools such as Query Monitor would add markup the checks should not see.
 SITE_MODE="${SITE_MODE:-dev}"
 
 case "$SITE_MODE" in dast | e2e) throwaway=yes ;; *) throwaway=no ;; esac
 
-if [ "$SITE_KIND" = network ] && [ "$SITE_MODE" = dast ]; then
-	echo 'The multisite is for local use and the flows (make e2e-ms) only: SITE_MODE must be dev or e2e.' >&2
-	exit 1
-fi
 
 if [ "$throwaway" = yes ]; then
 	wp config set WP_ENVIRONMENT_TYPE production --type=constant --quiet
@@ -208,8 +205,14 @@ seed_theme() { # <slug> <version>
 	fi
 }
 
-# The throwaway multisite (SITE_MODE=e2e, make e2e-ms) needs no more: tests/flows/seed.sh adds its sub-site and plugins.
+# The throwaway multisite of make e2e-ms (SITE_MODE=e2e) needs no more: tests/flows/seed.sh adds its sub-site and
+# plugins. The one of make dast-ms gets two outdated plugins, installed for the network and left inactive, so the
+# network Plugins screen draws the plugin's skip links on their update rows.
 if [ "$SITE_KIND" = network ] && [ "$throwaway" = yes ]; then
+	if [ "$SITE_MODE" = dast ]; then
+		seed_plugin akismet 5.6 keep
+		seed_plugin classic-editor 1.6.7 keep
+	fi
 	echo "Throwaway multisite ready: $SITE_URL (admin / admin)"
 	exit 0
 fi

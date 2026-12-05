@@ -333,4 +333,51 @@ class Test_About_Tab extends WPUN_Test_Case {
 
 		$this->assertStringContainsString( 'saved one', sc_wpun()->config()->problems()[0]['message'] );
 	}
+
+	/**
+	 * Every heading and paragraph is there, each link keeps its address, its words and its hidden "(external link)" text.
+	 */
+	public function test_the_tab_has_all_its_texts_and_whole_links() {
+		$xpath = $this->dom( $this->render( array( sc_wpun()->about_tab(), 'render' ) ) );
+
+		$this->assertSame(
+			array( 'About the plugin', 'Help and bugs', 'Leave a review', 'Donate', 'About the developer', 'For power users' ),
+			array_map( static fn( $node ) => trim( $node->textContent ), iterator_to_array( $xpath->query( '//h2[@class="sc-wpun-panel-title"]' ) ) ) // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		);
+		$texts = array_map( static fn( $node ) => trim( preg_replace( '/\s+/', ' ', $node->textContent ) ), iterator_to_array( $xpath->query( '//section/p' ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$this->assertContains( 'WP Updates Notifier checks your site for WordPress core, plugin and theme updates and tells you about each new version once. It is free and open source, with no tracking and no account to sign up for.', $texts );
+		$this->assertContains( 'WP Updates Notifier is free. If it saves you time and you would like to say thanks, a donation helps keep it maintained.', $texts );
+		$this->assertContains( 'Scott Cariss', $texts );
+		$this->assertContains( 'I have been a software engineer for over 20 years and I am now a Lead Platform Engineer, building the platforms other engineers ship on. I first released WP Updates Notifier on WordPress.org in 2011, and it now runs on around 30,000 sites.', $texts );
+		$this->assertContains( 'You can hide this tab with a line in wp-config.php:', $texts );
+		$this->assertContains( 'The setting is never stored and has no field on the settings screen. An environment variable, a configuration source or the sc_wpun_config_value filter can set it too. If you hide the tab, please consider a donation or a review in return.', $texts );
+
+		$links = $xpath->query( '//div[@class="sc-wpun-about"]//a' );
+		$this->assertSame( count( About_Tab::links() ), $links->length );
+		foreach ( $links as $link ) {
+			$this->assertStringStartsWith( 'https://', $link->getAttribute( 'href' ) );
+			$this->assertSame( 1, $xpath->query( './span[@class="screen-reader-text"]', $link )->length );
+			$this->assertSame( XML_TEXT_NODE, $link->firstChild->nodeType, 'The link has words of its own before the hidden text.' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$this->assertNotSame( '', trim( $link->firstChild->textContent ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$this->assertSame( '(external link)', trim( $xpath->query( './span', $link )->item( 0 )->textContent ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+	}
+
+	/**
+	 * The General tab has a row for each setting that has a field, and none for the code-only About tab setting.
+	 */
+	public function test_the_general_tab_has_no_row_for_the_code_only_setting() {
+		$expected = count(
+			array_filter(
+				sc_wpun()->settings()->schemas(),
+				static fn( $schema ) => false !== ( $schema['storage'] ?? true )
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		sc_wpun()->settings_page()->admin_settings_init();
+		$xpath = $this->dom( $this->render( array( sc_wpun()->settings_page(), 'render_general_tab' ) ) );
+
+		$this->assertSame( $expected, $xpath->query( '//fieldset[@class="sc-wpun-panel"][legend/h2="Settings"]//tr' )->length );
+		$this->assertSame( 0, $xpath->query( '//*[contains(@id,"show_about")]' )->length );
+	}
 }

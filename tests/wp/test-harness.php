@@ -280,6 +280,27 @@ class Test_Harness extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A deprecation inside the callback throws, the result comes back, and the error handler is put back.
+	 */
+	public function test_run_failing_on_deprecation_throws_on_a_deprecation_only() {
+		$this->assertSame( 'ok', $this->run_failing_on_deprecation( static fn() => 'ok' ) );
+
+		// Passing null to strlen() is deprecated from PHP 8.1; before that there is nothing to throw.
+		if ( PHP_VERSION_ID >= 80100 ) {
+			try {
+				$this->run_failing_on_deprecation( static fn() => strlen( null ) ); // phpcs:ignore PHPCompatibility -- The deprecation is the point.
+				$this->fail( 'A deprecation should throw.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( 'strlen()', $e->getMessage() );
+			}
+		}
+
+		$previous = set_error_handler( static fn() => true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_set_error_handler -- Test only.
+		restore_error_handler();
+		$this->assertNotInstanceOf( Closure::class, $previous, 'Our handler is gone.' );
+	}
+
+	/**
 	 * Network settings are stored with the email instance.
 	 */
 	public function test_save_network_settings_stores_settings_and_the_email_instance() {
@@ -415,5 +436,29 @@ class Test_Harness extends WPUN_Test_Case {
 		}
 
 		$this->fail( 'The guard did not stop an unfaked request.' );
+	}
+
+	/**
+	 * Putting the plugin back for the next test also lets a constraint that is not valid be reported again.
+	 */
+	public function test_resetting_the_plugin_forgets_the_constraints_reported() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Version_Constraint::satisfies' );
+		$notices = 0;
+		add_action(
+			'doing_it_wrong_run',
+			static function ( $function_name ) use ( &$notices ) {
+				if ( 'WPUN\Version_Constraint::satisfies' === $function_name ) {
+					++$notices;
+				}
+			}
+		);
+
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		$this->assertSame( 1, $notices, 'Once.' );
+
+		sc_wpun()->reset_for_tests( $GLOBALS['wpun_channels_snapshot'] );
+		\WPUN\Version_Constraint::satisfies( '1.0', 'not a constraint' );
+		$this->assertSame( 2, $notices, 'Again after the reset.' );
 	}
 }

@@ -408,4 +408,29 @@ class Test_Boolean_Field extends WPUN_Test_Case {
 			Boolean_Field::sanitize( 'maybe', array( 'type' => 'boolean' ) )
 		);
 	}
+
+	/**
+	 * A notice for an unknown display is told once for each field it is about, and not for another one.
+	 */
+	public function test_unknown_displays_are_told_once_for_each_field() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Boolean_Field::normalise' );
+		$told     = array();
+		$listener = static function ( $function_name, $message ) use ( &$told ) {
+			$told[] = $message;
+		};
+		add_action( 'doing_it_wrong_run', $listener, 10, 2 );
+
+		foreach ( array( 'First', 'Second', 'First', 'Second' ) as $label ) {
+			Boolean_Field::normalise(
+				array(
+					'type'    => 'boolean',
+					'label'   => $label,
+					'display' => 'toggle',
+				)
+			);
+		}
+		remove_action( 'doing_it_wrong_run', $listener, 10 );
+
+		$this->assertCount( 2, $told );
+	}
 }

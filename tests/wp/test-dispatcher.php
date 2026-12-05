@@ -344,4 +344,104 @@ class Test_Dispatcher extends WPUN_Test_Case {
 		$this->assertSame( array( 'exception' => RuntimeException::class ), $result->get_context() );
 		$this->assertCount( 1, $this->notices, 'Logged once.' );
 	}
+
+	/**
+	 * A channel that returns a result of the wrong type is logged without its message, and answered with `invalid_result`.
+	 */
+	public function test_a_channel_that_returns_no_result_is_logged() {
+		$result = $this->capturing_notices( fn() => $this->dispatcher->send_one( $this->make_notification(), $this->instance( 'bad', 'invalid' ) ) );
+
+		$this->assertSame( 'invalid_result', $result->get_code() );
+		$this->assertSame( 'The "test" channel did not return a Delivery_Result.', $result->get_message() );
+		$this->assertCount( 1, $this->notices, 'Logged once.' );
+		$this->assertStringContainsString( 'TypeError', $this->notices[0] );
+		$this->assertStringContainsString( 'bad', $this->notices[0] );
+	}
+
+	/**
+	 * A test message that a hold would have delayed says so after the channel's own message, whatever it was.
+	 */
+	public function test_the_test_note_follows_the_channel_message_exactly() {
+		$note = 'Not held back, because this is a test message.';
+		add_filter(
+			'sc_wpun_pre_send',
+			static function () {
+				return Delivery_Result::deferred( time() + 1800 );
+			}
+		);
+		$this->channel->handler = static function () {
+			return Delivery_Result::success( '' );
+		};
+		$test                   = $this->make_notification( null, array( 'is_test' => true ) );
+
+		$empty = $this->dispatcher->send_one( $test, $this->instance( 'quiet', 'script' ) );
+		$this->assertSame( $note, $empty->get_message(), 'No empty message in front of the note.' );
+
+		$this->channel->handler = static function () {
+			return Delivery_Result::failure( 'Refused.', 'refused', 400 );
+		};
+		$failed                 = $this->dispatcher->send_one( $test, $this->instance( 'quiet', 'script' ) );
+		$this->assertSame( 'Refused. ' . $note, $failed->get_message() );
+
+		$this->channel->handler = static function () {
+			return Delivery_Result::success( 'Sent.' );
+		};
+		$sent                   = $this->dispatcher->send_one( $test, $this->instance( 'quiet', 'script' ) );
+		$this->assertSame( 'Sent. ' . $note, $sent->get_message() );
+	}
+
+	/**
+	 * The test message is built from the network context the dispatcher was given.
+	 */
+	public function test_a_test_message_uses_the_given_network_context() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * Site name.
+			 *
+			 * @return string
+			 */
+			public function site_name(): string {
+				return 'Given site';
+			}
+
+			/**
+			 * Home URL.
+			 *
+			 * @return string
+			 */
+			public function home_url(): string {
+				return 'https://given.example/';
+			}
+
+			/**
+			 * Updates URL.
+			 *
+			 * @return string
+			 */
+			public function update_core_url(): string {
+				return 'https://given.example/updates';
+			}
+		};
+		$channel = new class( 'tm' ) extends Test_Channel {
+			/**
+			 * Supports test messages.
+			 *
+			 * @param string $feature Feature.
+			 * @return bool
+			 */
+			public function supports( string $feature ): bool {
+				return 'test_message' === $feature;
+			}
+		};
+		$this->registry->register( $channel );
+
+		$dispatcher = new Dispatcher( $this->registry, null, $context );
+		$dispatcher->send_test( $this->instance( 'tm', 'succeed', true, 'tm' ) );
+
+		$sent = $channel->received['tm'][0];
+		$this->assertSame( 'Given site', $sent->get_site_name_text() );
+		$this->assertSame( 'https://given.example/', $sent->get_site_url() );
+		$this->assertSame( 'https://given.example/updates', $sent->get_updates_url() );
+		$this->assertTrue( $sent->is_test() );
+	}
 }

@@ -568,4 +568,49 @@ class Test_Settings_Tabs extends WPUN_Test_Case {
 		$this->assertSame( array( 'General', 'Channels', 'Muted', 'About' ), array_values( $seen ) );
 		$this->assertArrayNotHasKey( 'nothing_draws_it', $this->tab_icons( $xpath ) );
 	}
+
+	/**
+	 * Icons are asked for the visible tabs only: a tab nothing shows gets none, even with a valid slug and icon.
+	 */
+	public function test_tab_icons_are_given_only_for_the_tabs_asked_for() {
+		add_filter(
+			'sc_wpun_settings_tab_icons',
+			static function ( $icons ) {
+				$icons['ghost'] = 'dashicons-flag';
+
+				return $icons;
+			}
+		);
+
+		$icons = sc_wpun()->settings_page()->tab_icons(
+			array(
+				'general' => 'General',
+				'muted'   => 'Muted',
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'general' => 'dashicons-admin-generic',
+				'muted'   => 'dashicons-controls-volumeoff',
+			),
+			$icons
+		);
+	}
+
+	/**
+	 * A setting that has choices is not given an extra choice for a value it does not offer, only the frequency is.
+	 */
+	public function test_only_the_frequency_gets_an_extra_choice_for_a_saved_value() {
+		$round = array(
+			'settings' => array( 'notify_plugins' => 'bogus' ),
+			'groups'   => array(),
+			'errors'   => array(),
+		);
+
+		$html = sc_wpun()->settings_page()->main_control( 'notify_plugins', $round );
+
+		$this->assertStringNotContainsString( 'no longer available', $html );
+		$this->assertStringNotContainsString( 'value="bogus"', $html );
+	}
 }

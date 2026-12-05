@@ -121,9 +121,64 @@ class Test_Plugin_Requirements extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A plugin that is a single file has no folder, so its slug is the file name without the extension.
+	 */
+	public function test_a_single_file_plugin_is_named_by_its_file() {
+		$html = $this->row( 'some-addon.php', $this->data( '^99.0' ) );
+
+		$this->assertStringContainsString( 'data-slug="some-addon"', $html );
+		$this->assertStringContainsString( 'data-plugin="some-addon.php"', $html );
+		$this->assertStringContainsString( 'id="some-addon-wpun-api"', $html );
+	}
+
+	/**
 	 * The row is marked active or inactive like core's.
 	 */
 	public function test_row_is_marked_inactive_for_an_inactive_plugin() {
 		$this->assertStringContainsString( 'plugin-update-tr inactive', $this->row( 'some-addon/some-addon.php', $this->data( '^99.0' ) ) );
+	}
+
+	/**
+	 * The row of an active plugin is marked active.
+	 */
+	public function test_row_is_marked_active_for_an_active_plugin() {
+		update_option( 'active_plugins', array( 'some-addon/some-addon.php' ) );
+
+		$this->assertStringContainsString( 'plugin-update-tr active', $this->row( 'some-addon/some-addon.php', $this->data( '^99.0' ) ) );
+	}
+
+	/**
+	 * The row spans as many columns as the plugins list table of the page has.
+	 */
+	public function test_the_row_spans_the_columns_of_the_list_table() {
+		_get_list_table( 'WP_Plugins_List_Table' );
+		$GLOBALS['wp_list_table'] = new class() extends WP_Plugins_List_Table {
+			/**
+			 * No set up.
+			 */
+			public function __construct() {} // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found
+
+			/**
+			 * A count of its own.
+			 *
+			 * @return int
+			 */
+			public function get_column_count() {
+				return 9;
+			}
+		};
+
+		$this->assertStringContainsString( 'colspan="9"', $this->row( 'some-addon/some-addon.php', $this->data( '^99.0' ) ) );
+		unset( $GLOBALS['wp_list_table'] );
+	}
+
+	/**
+	 * Without a list table of the page, the row spans the columns of the plugins list table.
+	 */
+	public function test_the_row_spans_the_columns_of_a_new_list_table() {
+		unset( $GLOBALS['wp_list_table'] );
+		$expected = _get_list_table( 'WP_Plugins_List_Table' )->get_column_count();
+
+		$this->assertStringContainsString( 'colspan="' . $expected . '"', $this->row( 'some-addon/some-addon.php', $this->data( '^99.0' ) ) );
 	}
 }

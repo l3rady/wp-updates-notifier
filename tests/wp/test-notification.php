@@ -485,4 +485,96 @@ class Test_Notification extends WPUN_Test_Case {
 		$this->assertSame( 1700000000, $copy->get_notified_at() );
 		$this->assertSame( array( 'details' => 'https://example.com/d' ), $copy->get_links() );
 	}
+
+	/**
+	 * The time an item was notified is a whole number of seconds from 1, else null.
+	 */
+	public function test_item_notified_at_is_a_whole_positive_number() {
+		$item = function ( $value ) {
+			return $this->run_failing_on_deprecation(
+				static function () use ( $value ) {
+					return ( new Notification_Item(
+						array(
+							'type'        => 'plugin',
+							'notified_at' => $value,
+						)
+					) )->get_notified_at();
+				}
+			);
+		};
+
+		$this->assertNull( $item( '0.5' ), 'Less than a second is no time.' );
+		$this->assertNull( $item( 0 ) );
+		$this->assertNull( $item( 'soon' ) );
+		$this->assertSame( 1700000000, $item( '1700000000.7' ), 'A fraction is cut.' );
+		$this->assertSame( 1, $item( 1 ) );
+	}
+
+	/**
+	 * Numbers given as link labels, notes, flags and version flags are read as text.
+	 */
+	public function test_item_numbers_are_text() {
+		$item = new Notification_Item(
+			array(
+				'type'            => 'plugin',
+				'name'            => 12,
+				'current_version' => 1.5,
+				'new_version'     => true,
+				'links'           => array( 7 => 8 ),
+				'notes'           => array( 9 ),
+				'flags'           => array(
+					5        => true,
+					'tested' => 6.5,
+				),
+			)
+		);
+
+		$this->assertSame( '12', $item->get_name() );
+		$this->assertSame( '1.5', $item->get_current_version() );
+		$this->assertSame( '1', $item->get_new_version() );
+		$this->assertSame( array( 7 => '8' ), $item->get_links() );
+		$this->assertSame( array( '9' ), $item->get_notes() );
+		$this->assertSame(
+			array(
+				5        => true,
+				'tested' => 6.5,
+			),
+			$item->get_flags()
+		);
+	}
+
+	/**
+	 * Only items are kept in a notification, in a list with no gaps.
+	 */
+	public function test_notification_items_are_a_list() {
+		$first  = $this->make_item();
+		$second = $this->make_item( array( 'key' => 'other' ) );
+
+		$notification = new WPUN\Notification( 'Site', 'https://example.org', 'https://example.org/wp-admin/update-core.php', array( $first, 'junk', $second ) );
+
+		$this->assertSame( array( $first, $second ), $notification->get_items() );
+	}
+
+	/**
+	 * A type with a line break at the end is not a type.
+	 */
+	public function test_item_type_is_matched_whole() {
+		$this->expectException( InvalidArgumentException::class );
+
+		new Notification_Item( array( 'type' => "plugin\n" ) );
+	}
+
+	/**
+	 * A version flag is compared and shown without the space around it.
+	 */
+	public function test_version_flags_are_trimmed() {
+		$item = new Notification_Item(
+			array(
+				'type'  => 'plugin',
+				'flags' => array( 'requires_php' => ' 99.0 ' ),
+			)
+		);
+
+		$this->assertSame( '99.0', $item->get_compatibility()[0]['required'] );
+	}
 }

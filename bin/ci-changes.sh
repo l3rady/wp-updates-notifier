@@ -239,7 +239,7 @@ tests/flows/reset.php     e2e phpcs
 # request job runs them, so run them before a release. phpcs lints its PHP files.
 tests/flows/upgrade/*     -
 tests/flows/upgrade/*.php phpcs
-# Local only (make dast, make screenshots, make blueprint-smoke, make e2e-upgrade, make e2e-upgrade-ms): no pull
+# Local only (make dast, make dast-ms, make screenshots, make blueprint-smoke, make e2e-upgrade, make e2e-upgrade-ms): no pull
 # request job runs them.
 tests/dast/*              -
 tests/screenshots/*       -

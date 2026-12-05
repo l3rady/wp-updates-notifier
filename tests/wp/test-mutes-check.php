@@ -498,4 +498,158 @@ class Test_Mutes_Check extends WPUN_Test_Case {
 		$this->check( '2.0' );
 		$this->assertSame( 2, $this->sent_mail_count(), 'Back after the snooze.' );
 	}
+
+	/**
+	 * Items, in the order given, for the update check to report through the items filter.
+	 *
+	 * @param array $keys Type => keys, each key a plugin file or stylesheet waiting at 2.0.
+	 */
+	private function report_items( array $keys ) {
+		add_filter(
+			'sc_wpun_update_items',
+			static function () use ( $keys ) {
+				$items = array();
+				foreach ( $keys as $pair ) {
+					$items[] = new \WPUN\Notification_Item(
+						array(
+							'type'            => $pair[0],
+							'key'             => $pair[1],
+							'name'            => $pair[1],
+							'current_version' => '1.0',
+							'new_version'     => '2.0',
+						)
+					);
+				}
+				return $items;
+			},
+			20
+		);
+	}
+
+	/**
+	 * Every ended mute is found, whatever comes before it in the list, and is reported once, whatever its type.
+	 */
+	public function test_every_ended_mute_is_found_and_reported_once() {
+		$ended = &$this->record( 'sc_wpun_mute_ended' );
+		$this->set_updates();
+		$this->report_items(
+			array(
+				array( 'plugin', 'none/none.php' ),
+				array( 'plugin', 'expired/expired.php' ),
+				array( 'plugin', 'always/always.php' ),
+				array( 'plugin', 'skipped/skipped.php' ),
+				array( 'theme', 'skipped-theme' ),
+			)
+		);
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'expired/expired.php' => array(
+						'until'   => null,
+						'time'    => 1,
+						'user'    => 0,
+						'expires' => time() - 5,
+					),
+					'always/always.php'   => array(
+						'until' => null,
+						'time'  => 1,
+						'user'  => 0,
+					),
+					'skipped/skipped.php' => array(
+						'until' => '1.5',
+						'time'  => 1,
+						'user'  => 0,
+					),
+				),
+				'theme'  => array(
+					'skipped-theme' => array(
+						'until' => '1.5',
+						'time'  => 1,
+						'user'  => 0,
+					),
+				),
+			)
+		);
+
+		sc_wpun()->update_checker()->do_update_check();
+
+		$this->assertSame(
+			array( 'expired/expired.php', 'skipped/skipped.php', 'skipped-theme' ),
+			array_map(
+				static function ( $call ) {
+					return $call[1]->get_key();
+				},
+				$ended
+			)
+		);
+		$this->assertSame( array( 'plugin', 'theme' ), array_keys( $this->stored_state()['ended_mutes'] ) );
+
+		sc_wpun()->update_checker()->do_update_check();
+
+		$this->assertCount( 3, $ended, 'Once, not at every check.' );
+		$this->assertSame( array( 'plugin', 'theme' ), array_keys( $this->stored_state()['ended_mutes'] ) );
+	}
+
+	/**
+	 * Snoozed items of more than one type are all flagged, and an item notified without details gets empty ones.
+	 */
+	public function test_snoozed_items_of_every_type_are_flagged() {
+		$theme = array_keys( wp_get_themes() )[0];
+		$this->check( '2.0', $theme );
+
+		$state = $this->stored_state();
+		unset( $state['channels']['email']['notified_meta']['plugin'] );
+		sc_wpun()->network_context()->update_option( 'sc_wpun_state', $state );
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', null, 'api', time() + HOUR_IN_SECONDS );
+		sc_wpun_mutes()->mute( 'theme', $theme, null, 'api', time() + HOUR_IN_SECONDS );
+
+		$this->check( '2.0', $theme );
+
+		$meta = $this->stored_state()['channels']['email']['notified_meta'];
+		$this->assertSame(
+			array(
+				'name'            => '',
+				'current_version' => '',
+				'links'           => array(),
+				'time'            => 0,
+				'snoozed'         => true,
+			),
+			$meta['plugin']['hello.php']
+		);
+		$this->assertTrue( $meta['theme'][ $theme ]['snoozed'] );
+	}
+
+	/**
+	 * The plan of an instance that is not waiting says so with 0.
+	 */
+	public function test_the_plan_of_an_instance_that_is_not_waiting_has_no_retry_time() {
+		$this->set_updates( null, array( 'hello.php' => array( 'new_version' => '2.0' ) ) );
+
+		$plan = sc_wpun()->update_checker()->run_check( 'cli', true );
+
+		$this->assertSame( 0, $plan['email']['retry_at'] );
+	}
+
+	/**
+	 * A checker made with a context names the site as that context does.
+	 */
+	public function test_the_checker_uses_the_context_it_is_given() {
+		$context = new class() extends \WPUN\Network_Context {
+			/**
+			 * A name of its own.
+			 *
+			 * @return string
+			 */
+			public function site_name(): string {
+				return 'Context Site';
+			}
+		};
+		$checker = new \WPUN\Update_Checker( sc_wpun()->settings(), sc_wpun()->state(), sc_wpun()->dispatcher(), sc_wpun()->channel_store(), sc_wpun()->mute_store(), new \WPUN\Auto_Update_Policy(), new \WPUN\Reminder_Clock(), $context );
+		$this->set_updates( null, array( 'hello.php' => array( 'new_version' => '2.0' ) ) );
+
+		$checker->run_check( 'manual' );
+
+		$this->assertSame( 'Context Site', $checker->last_notification()->get_site_name() );
+	}
 }

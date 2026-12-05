@@ -293,6 +293,33 @@ class Test_Channel_Replace extends WPUN_Test_Case {
 		$this->assertNull( $registry->get_replaced( 'unknown' ) );
 	}
 
+	/**
+	 * The original that replaces a type is read from the hook even when nothing else has read the registry yet.
+	 */
+	public function test_get_replaced_loads_the_hook_registered_channels_first() {
+		$original = new Test_Channel( 'swap' );
+		$registry = new Channel_Registry();
+		add_action(
+			'sc_wpun_register_channels',
+			static function ( $received ) use ( $original ) {
+				$received->register( $original );
+				$received->replace( new Test_Replacement_Channel( 'swap' ) );
+			}
+		);
+
+		$this->assertSame( $original, $registry->get_replaced( 'swap' ) );
+	}
+
+	/**
+	 * A refused replacement is recorded as a refusal.
+	 */
+	public function test_a_refused_replacement_is_recorded() {
+		$registry = new Channel_Registry();
+		$registry->replace( new Test_Unmet_Channel( 'swap' ) );
+
+		$this->assertSame( array( 'swap' => true ), $registry->snapshot()['refused_replacements'] );
+	}
+
 	// Delivery and the Channels tab.
 
 	/**

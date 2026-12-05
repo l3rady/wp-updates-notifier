@@ -593,6 +593,38 @@ class Test_Muted_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * With no user and no source recorded, the cell shows only when the mute was set, and nothing when that is not known either.
+	 */
+	public function test_muted_by_without_a_user_or_a_source() {
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'when/when.php'   => array(
+						'until' => null,
+						'time'  => 1700000000,
+						'user'  => 0,
+					),
+					'never/never.php' => array(
+						'until' => null,
+						'time'  => 0,
+						'user'  => 0,
+					),
+				),
+			)
+		);
+
+		$by = array();
+		foreach ( $this->tab()->query( '//td[contains(@class,"sc-wpun-muted-by")]' ) as $cell ) {
+			$by[] = preg_replace( '/\s+/', ' ', trim( $cell->textContent ) );
+		}
+
+		$this->assertCount( 2, $by );
+		$this->assertContains( WPUN\Admin\Settings_Page::format_site_time( 1700000000 ), $by );
+		$this->assertContains( '', $by );
+	}
+
+	/**
 	 * The form has a labelled, described snooze field.
 	 */
 	public function test_the_form_has_a_snooze_field() {
@@ -1056,5 +1088,380 @@ class Test_Muted_Tab extends WPUN_Test_Case {
 		);
 		$this->assertSame( 0, $xpath->query( '//form[contains(@class,"sc-wpun-mute-form")]' )->length );
 		$this->assertSame( 0, $xpath->query( '//*[contains(@class,"notice")]' )->length );
+	}
+
+	// Mutation sweep (#640): texts, ids, guards and return values.
+
+	/**
+	 * The text of a node, the white space squeezed.
+	 *
+	 * @param DOMNode $node The node.
+	 * @return string
+	 */
+	private function text( DOMNode $node ) {
+		return trim( (string) preg_replace( '/\s+/', ' ', $node->textContent ) );
+	}
+
+	/**
+	 * The texts of the nodes a query finds.
+	 *
+	 * @param DOMXPath $xpath Tab.
+	 * @param string   $query Query.
+	 * @return array
+	 */
+	private function texts( DOMXPath $xpath, $query ) {
+		$texts = array();
+		foreach ( $xpath->query( $query ) as $node ) {
+			$texts[] = $this->text( $node );
+		}
+
+		return $texts;
+	}
+
+	/**
+	 * Send a request to the tab's own process methods.
+	 *
+	 * @param array       $fields The posted fields.
+	 * @param string|null $token  Token action; null for none.
+	 */
+	private function post( array $fields, $token ) {
+		if ( null !== $token ) {
+			$fields['_wpnonce'] = wp_create_nonce( $token );
+		}
+		$_POST    = $fields;
+		$_REQUEST = $fields;
+	}
+
+	/**
+	 * A tab that answers with addresses of its own.
+	 *
+	 * @return Muted_Tab
+	 */
+	private function stub_tab() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * Settings address.
+			 *
+			 * @param string $tab Tab.
+			 * @return string
+			 */
+			public function settings_url( string $tab = '' ): string {
+				return admin_url( 'stub-settings.php?tab=' . $tab );
+			}
+
+			/**
+			 * Admin screen address.
+			 *
+			 * @param string $path Path.
+			 * @return string
+			 */
+			public function admin_page_url( string $path ): string {
+				return admin_url( 'stub-' . $path );
+			}
+		};
+
+		return new Muted_Tab( sc_wpun()->mute_actions(), sc_wpun()->notices(), sc_wpun()->status_report(), $context );
+	}
+
+	/**
+	 * The tab uses the context it is given, for the link to the Plugins screen and the way back.
+	 */
+	public function test_the_tab_uses_the_context_it_is_given() {
+		$tab = $this->stub_tab();
+		ob_start();
+		$tab->render();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( '<a href="' . admin_url( 'stub-plugins.php' ) . '">Plugins screen</a>', $html );
+		$this->assertMatchesRegularExpression( '#<p class="sc-wpun-no-muted">[^<]*<a href="[^"]+">Plugins screen</a>[^<]*</p>#', $html, 'The paragraph is closed.' );
+
+		$this->post( array( 'item' => 'plugin:hello.php' ), Muted_Tab::ADD_ACTION );
+		try {
+			$tab->handle_add();
+			$this->fail( 'Expected a redirect.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'wpun-redirect:' . admin_url( 'stub-settings.php?tab=muted' ), $e->getMessage() );
+		}
+	}
+
+	/**
+	 * The columns have names, in the heading and in the cells that a narrow screen labels.
+	 */
+	public function test_the_columns_are_named() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$xpath = $this->tab();
+
+		$this->assertSame( array( 'Muted plugins and themes' ), $this->texts( $xpath, '//table/caption[@class="screen-reader-text"]' ) );
+		$names = array( 'Name', 'Mute', 'Muted by', 'Status', 'Unmute' );
+		$this->assertSame( $names, $this->texts( $xpath, '//table[contains(@class,"wp-list-table")]/thead/tr/th' ) );
+		$colnames = array();
+		foreach ( $xpath->query( '//table//tbody/tr[1]/td[@data-colname]' ) as $cell ) {
+			$colnames[] = $cell->getAttribute( 'data-colname' );
+		}
+		$this->assertSame( $names, $colnames );
+	}
+
+	/**
+	 * A plugin is a Plugin and a theme a Theme in the list, not the plural of the item types.
+	 */
+	public function test_the_kind_of_item_is_in_the_singular() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		sc_wpun_mutes()->mute( 'theme', get_stylesheet() );
+
+		$this->assertSame(
+			array( 'Plugin', 'Theme' ),
+			$this->texts( $this->tab(), '//td[contains(@class,"sc-wpun-muted-name")]//span[@class="description"]' )
+		);
+	}
+
+	/**
+	 * A mute set in code says so as who muted it, and a mute with a source and no user starts with a capital.
+	 */
+	public function test_muted_by_for_a_code_mute_and_a_source_alone() {
+		add_filter(
+			'sc_wpun_mutes',
+			static function ( $mutes ) {
+				$mutes[] = new WPUN\Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'akismet/akismet.php',
+					)
+				);
+				return $mutes;
+			}
+		);
+		sc_wpun()->network_context()->update_option(
+			'sc_wpun_muted',
+			array(
+				'plugin' => array(
+					'cli/cli.php' => array(
+						'until'  => null,
+						'time'   => 0,
+						'user'   => 0,
+						'source' => 'cli',
+					),
+				),
+			)
+		);
+
+		$by = $this->texts( $this->tab(), '//td[contains(@class,"sc-wpun-muted-by")]' );
+		sort( $by );
+
+		$this->assertSame( array( 'From WP-CLI', 'Set in code' ), $by );
+	}
+
+	/**
+	 * Rows have a fixed id made from the key, and an Unmute form with a token for that item only.
+	 */
+	public function test_a_row_has_an_id_and_an_unmute_form_with_its_own_token() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$xpath = $this->tab();
+
+		$this->assertSame( 'sc-wpun-muted-plugin-' . substr( md5( 'hello.php' ), 0, 12 ), $xpath->query( '//tr[contains(@class,"sc-wpun-muted-item")]' )->item( 0 )->getAttribute( 'id' ) );
+		$token = $xpath->query( '//form[contains(@class,"sc-wpun-row-action")]//input[@name="_wpnonce"]' )->item( 0 )->getAttribute( 'value' );
+		$this->assertNotFalse( wp_verify_nonce( $token, Muted_Tab::REMOVE_ACTION . '|plugin|hello.php' ) );
+		$this->assertFalse( wp_verify_nonce( $token, Muted_Tab::REMOVE_ACTION . '||pluginhello.php' ) );
+	}
+
+	/**
+	 * Where there is no Unmute button the cell says why: set in code, or not allowed.
+	 */
+	public function test_the_unmute_cell_says_why_there_is_no_button() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		add_filter(
+			'sc_wpun_mutes',
+			static function ( $mutes ) {
+				$mutes[] = new WPUN\Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'akismet/akismet.php',
+					)
+				);
+				return $mutes;
+			}
+		);
+		$query = '//td[contains(@class,"sc-wpun-muted-unmute")]//span[@class="screen-reader-text"]';
+
+		$this->assertSame( array( 'Set in code, it cannot be unmuted here' ), $this->texts( $this->tab(), $query ) );
+
+		add_filter( 'sc_wpun_mute_capability', static fn() => 'a_capability_nobody_has' );
+		$this->assertSame( array( 'You may not unmute', 'Set in code, it cannot be unmuted here' ), $this->texts( $this->tab(), $query ) );
+	}
+
+	/**
+	 * With everything muted the form is replaced by a panel that says so.
+	 */
+	public function test_when_everything_is_muted_a_panel_says_so() {
+		foreach ( sc_wpun()->mute_actions()->installed() as $type => $items ) {
+			foreach ( array_keys( $items ) as $key ) {
+				sc_wpun_mutes()->mute( $type, (string) $key );
+			}
+		}
+		$xpath = $this->tab();
+
+		$this->assertSame( 0, $xpath->query( '//form[contains(@class,"sc-wpun-mute-form")]' )->length );
+		$this->assertSame( array( 'Mute a plugin or theme' ), $this->texts( $xpath, '//section[contains(@class,"sc-wpun-panel")]/h3' ) );
+		$this->assertSame( array( 'Every installed plugin and theme is muted.' ), $this->texts( $xpath, '//p[@class="sc-wpun-all-muted"]' ) );
+	}
+
+	/**
+	 * The labels and the help of the form.
+	 */
+	public function test_the_form_labels() {
+		$xpath = $this->tab();
+
+		$this->assertSame( array( 'Plugin or theme' ), $this->texts( $xpath, '//label[@for="sc-wpun-mute-item"]' ) );
+		$this->assertSame( array( 'What to mute' ), $this->texts( $xpath, '//th[@scope="row"][not(label)]' ) );
+		$this->assertSame( array( 'Always' ), $this->texts( $xpath, '//input[@name="mode"][@value="always"]/parent::label' ) );
+		$this->assertSame( array( 'Skip the waiting version' ), $this->texts( $xpath, '//input[@name="mode"][@value="skip"]/parent::label' ) );
+		$this->assertSame( array( 'Snooze until' ), $this->texts( $xpath, '//label[@for="sc-wpun-mute-snooze-until"]' ) );
+		$this->assertStringStartsWith( 'Notifications start again when a newer version', $this->texts( $xpath, '//p[@id="sc-wpun-mute-skip-description"]' )[0] );
+		$this->assertStringStartsWith( 'Optional, in the time zone of the site.', $this->texts( $xpath, '//p[@id="sc-wpun-mute-snooze-description"]' )[0] );
+	}
+
+	/**
+	 * The note about a linked item that is muted already links to its row, with words.
+	 */
+	public function test_the_muted_note_has_a_link_to_the_row() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$xpath = $this->linked(
+			array(
+				'mute_type' => 'plugin',
+				'mute_key'  => 'hello.php',
+			)
+		);
+
+		$link = $xpath->query( '//div[contains(@class,"sc-wpun-muted-note")]//a' )->item( 0 );
+		$this->assertSame( 'See it in the list.', $this->text( $link ) );
+		$this->assertSame( '#sc-wpun-muted-plugin-' . substr( md5( 'hello.php' ), 0, 12 ), $link->getAttribute( 'href' ) );
+	}
+
+	/**
+	 * The process method for adding says whether the request was allowed, also when the choice is bad.
+	 */
+	public function test_adding_says_whether_the_request_was_allowed() {
+		$tab = sc_wpun()->muted_tab();
+
+		$this->post( array( 'item' => 'plugin:hello.php' ), null );
+		$this->assertFalse( $tab->process_add(), 'No token.' );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+
+		$this->post( array( 'item' => 'nonsense' ), Muted_Tab::ADD_ACTION );
+		$this->assertTrue( $tab->process_add() );
+		$this->assertSame( 'Choose a plugin or theme to mute.', $this->notice()['message'] );
+		$this->assertNull( $this->notice(), 'One notice only.' );
+
+		$this->post(
+			array(
+				'item'         => 'plugin:hello.php',
+				'snooze_until' => 'garbage',
+			),
+			Muted_Tab::ADD_ACTION
+		);
+		$this->assertTrue( $tab->process_add() );
+		$this->assertSame( 'Enter the end of the snooze as a date and time.', $this->notice()['message'] );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+
+		$this->post( array( 'item' => 'plugin:hello.php' ), Muted_Tab::ADD_ACTION );
+		$this->assertTrue( $tab->process_add() );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+	}
+
+	/**
+	 * Only the first colon splits the choice: what follows it is the key, colons and all.
+	 */
+	public function test_the_choice_is_split_at_the_first_colon_only() {
+		$this->post( array( 'item' => 'plugin:one:two' ), Muted_Tab::ADD_ACTION );
+		$this->assertTrue( sc_wpun()->muted_tab()->process_add() );
+
+		$this->assertSame( 'That plugin or theme is not installed.', $this->notice()['message'] );
+	}
+
+	/**
+	 * The process method for removing refuses a request with no type or no key, even with a valid token for it.
+	 */
+	public function test_removing_says_whether_the_request_was_allowed() {
+		$tab = sc_wpun()->muted_tab();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+
+		$this->post(
+			array(
+				'type' => 'plugin',
+				'key'  => '',
+			),
+			Muted_Tab::REMOVE_ACTION . '|plugin|'
+		);
+		$this->assertFalse( $tab->process_remove(), 'No key.' );
+
+		$this->post(
+			array(
+				'type' => '',
+				'key'  => 'hello.php',
+			),
+			Muted_Tab::REMOVE_ACTION . '||hello.php'
+		);
+		$this->assertFalse( $tab->process_remove(), 'No type.' );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+
+		$this->post(
+			array(
+				'type' => 'plugin',
+				'key'  => 'hello.php',
+			),
+			Muted_Tab::REMOVE_ACTION . '|plugin|hello.php'
+		);
+		$this->assertTrue( $tab->process_remove() );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+	}
+
+	/**
+	 * The tab has its heading and its introduction, and each row has a label for the button that shows more on a narrow screen, and an Unmute button.
+	 */
+	public function test_the_heading_the_introduction_and_the_row_labels() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$xpath = $this->tab();
+
+		$this->assertSame( array( 'Muted' ), $this->texts( $xpath, '//h2' ) );
+		$this->assertStringStartsWith( 'A muted plugin or theme is left out of the update notifications.', $this->texts( $xpath, '/html/body/p' )[0] );
+		$this->assertSame( array( 'Show more details' ), $this->texts( $xpath, '//button[@class="toggle-row"]' ) );
+		$this->assertSame( array( 'Unmute' ), $this->texts( $xpath, '//form[contains(@class,"sc-wpun-row-action")]//button' ) );
+	}
+
+	/**
+	 * Without plugins the list of installed items still has both groups.
+	 */
+	public function test_installed_has_both_groups_without_plugins() {
+		wp_cache_set( 'plugins', array( '' => array() ), 'plugins' );
+
+		$installed = sc_wpun()->mute_actions()->installed();
+
+		$this->assertSame( array(), $installed['plugin'] );
+		$this->assertNotEmpty( $installed['theme'] );
+	}
+
+	/**
+	 * A plugin whose file is a number, a key PHP turns into an integer, is still the one a link chooses.
+	 */
+	public function test_a_link_chooses_a_plugin_whose_file_is_a_number() {
+		wp_cache_set(
+			'plugins',
+			array(
+				'' => array(
+					'123' => array(
+						'Name'    => 'Numbered',
+						'Version' => '1.0',
+					),
+				),
+			),
+			'plugins'
+		);
+
+		$xpath = $this->linked(
+			array(
+				'mute_type' => 'plugin',
+				'mute_key'  => '123',
+			)
+		);
+
+		$this->assertSame( array( 'plugin:123' ), array_map( static fn( $node ) => $node->getAttribute( 'value' ), iterator_to_array( $xpath->query( '//option[@selected]' ) ) ) );
 	}
 }

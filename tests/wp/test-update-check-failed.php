@@ -290,4 +290,74 @@ class Test_Update_Check_Failed extends WPUN_Test_Case {
 			$this->assertFalse( has_action( 'http_api_debug' ) );
 		}
 	}
+
+	/**
+	 * A URL without a path is ignored quietly: PHP is not given null to search in.
+	 */
+	public function test_url_without_path_raises_no_deprecation() {
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+		$this->run_failing_on_deprecation(
+			static function () use ( $watcher ) {
+				$watcher->record( new WP_Error( 'http_request_failed', 'x' ), 'response', 'X', array(), 'https://api.wordpress.org' );
+			}
+		);
+
+		$this->assertSame( array(), $watcher->stop() );
+	}
+
+	/**
+	 * An address with two of the paths is one request: the first part found is the answer.
+	 */
+	public function test_an_address_is_one_part_only() {
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+		$watcher->record( new WP_Error( 'timeout', 'x' ), 'response', 'X', array(), 'https://mirror.example.net/core/version-check/plugins/update-check/' );
+
+		$this->assertSame( array( 'core' => 'timeout' ), $watcher->stop() );
+	}
+
+	/**
+	 * Only an answer for an update request counts, and only a string address is one.
+	 */
+	public function test_something_other_than_a_response_or_an_address_is_ignored() {
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+		$watcher->record( new WP_Error( 'x', 'y' ), 'request', 'X', array(), 'https://api.wordpress.org/core/version-check/1.7/' );
+		$watcher->record( new WP_Error( 'x', 'y' ), 'response', 'X', array(), null );
+		$watcher->record( new WP_Error( 'x', 'y' ), 'response', 'X', array(), array( 'https://api.wordpress.org/core/version-check/1.7/' ) );
+
+		$this->assertSame( array(), $watcher->stop() );
+	}
+
+	/**
+	 * A status as text is a status, a missing one is 0, and a body with stray bytes around the JSON is read.
+	 */
+	public function test_status_as_text_a_missing_status_and_a_padded_body() {
+		$watcher = new Update_Check_Watcher();
+		$watcher->start();
+		$watcher->record(
+			array(
+				'response' => array( 'code' => '200' ),
+				'body'     => '{}',
+			),
+			'response',
+			'X',
+			array(),
+			'https://api.wordpress.org/core/version-check/1.7/'
+		);
+		$watcher->record( array(), 'response', 'X', array(), 'https://api.wordpress.org/plugins/update-check/1.1/' );
+		$watcher->record(
+			array(
+				'response' => array( 'code' => 200 ),
+				'body'     => "{}\0",
+			),
+			'response',
+			'X',
+			array(),
+			'https://api.wordpress.org/themes/update-check/1.1/'
+		);
+
+		$this->assertSame( array( 'plugins' => 'http_0' ), $watcher->stop() );
+	}
 }

@@ -254,6 +254,7 @@ class Test_Hooks extends WPUN_Test_Case {
 				$types['Bad Key']  = 'x';
 				$types[7]          = 'seven';
 				$types['no_label'] = 5;
+				$types["tail\n"]   = 'Text with a line break after the name';
 				return $types;
 			}
 		);
@@ -755,7 +756,7 @@ class Test_Hooks extends WPUN_Test_Case {
 	 * Booting registers each hook of the plugin at its priority, so the cron, the delivery state and the checks are wired.
 	 */
 	public function test_boot_registers_the_hooks() {
-		$this->clear_hooks( array( 'switch_blog', 'site_status_tests', 'debug_information', 'sc_wpun_channel_deleted', 'sc_wpun_notification_sent', 'sc_wpun_notification_failed', 'sc_wpun_enable_cron', 'sc_wpun_disable_cron', 'sc_wpun_run_check', 'sc_wpun_update_check', 'init', 'update_option_sc_wpun_settings', 'lang_dir_for_domain', 'load_textdomain' ) );
+		$this->clear_hooks( array( 'switch_blog', 'site_status_tests', 'debug_information', 'deleted_plugin', 'deleted_theme', 'sc_wpun_channel_deleted', 'sc_wpun_notification_sent', 'sc_wpun_notification_failed', 'sc_wpun_notification_deferred', 'sc_wpun_enable_cron', 'sc_wpun_disable_cron', 'sc_wpun_run_check', 'sc_wpun_update_check', 'init', 'update_option_sc_wpun_settings', 'lang_dir_for_domain', 'load_textdomain' ) );
 		\SC_WP_Updates_Notifier::$did_init = false;
 		$plugin                            = new WPUN\Plugin();
 		$this->set_network_activated( true ); // A multisite's copy only boots like this when network-activated; a single site's does too.
@@ -769,9 +770,12 @@ class Test_Hooks extends WPUN_Test_Case {
 			array( 'site_status_tests', 'WPUN\Rejected_Channels', 'add_site_health_test', 10, 1 ),
 			array( 'site_status_tests', 'WPUN\Site_Health', 'add_tests', 10, 1 ),
 			array( 'debug_information', 'WPUN\Site_Health', 'add_debug_info', 10, 1 ),
+			array( 'deleted_plugin', 'WPUN\Mute_Store', 'plugin_deleted', 10, 2 ),
+			array( 'deleted_theme', 'WPUN\Mute_Store', 'theme_deleted', 10, 2 ),
 			array( 'sc_wpun_channel_deleted', 'WPUN\State', 'forget_channel', 10, 1 ),
 			array( 'sc_wpun_notification_sent', 'WPUN\State', 'record_delivery', 10, 3 ),
 			array( 'sc_wpun_notification_failed', 'WPUN\State', 'record_delivery', 10, 3 ),
+			array( 'sc_wpun_notification_deferred', 'WPUN\State', 'record_delivery', 10, 3 ),
 			array( 'sc_wpun_enable_cron', 'WPUN\Scheduler', 'enable_cron', 10, 1 ),
 			array( 'sc_wpun_disable_cron', 'WPUN\Scheduler', 'disable_cron', 10, 1 ),
 			array( 'sc_wpun_run_check', 'WPUN\Update_Checker', 'run_manual_check', 10, 1 ),
@@ -852,5 +856,16 @@ class Test_Hooks extends WPUN_Test_Case {
 		$this->assertSame( $plugin->plugin_requirements(), $plugin->plugin_requirements() );
 		$this->assertSame( $plugin->settings_page(), $plugin->settings_page() );
 		$this->assertSame( $plugin->notices(), $plugin->notices() );
+	}
+
+	/**
+	 * The lazily built parts of the plugin are built once.
+	 */
+	public function test_the_parts_of_the_plugin_are_built_once() {
+		$plugin = new WPUN\Plugin();
+
+		foreach ( array( 'mute_actions', 'muted_tab', 'plugins_screen_mutes', 'network_activation_notice', 'channels_tab', 'about_tab', 'check_now', 'channel_form', 'settings_group_form', 'notices', 'settings_page', 'update_nag', 'plugin_requirements' ) as $part ) {
+			$this->assertSame( $plugin->$part(), $plugin->$part(), $part );
+		}
 	}
 }

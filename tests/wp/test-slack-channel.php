@@ -562,4 +562,128 @@ class Test_Slack_Channel extends WPUN_Slack_Test_Case {
 		$this->assertSame( 'Test message from WP Updates Notifier', $payload['blocks'][0]['text']['text'] );
 		$this->assertStringContainsString( 'test message', $payload['blocks'][1]['text']['text'] );
 	}
+
+	// Exact values.
+
+	/**
+	 * The group of the settings form is named for what is in it.
+	 */
+	public function test_the_group_has_a_label() {
+		$this->assertSame( 'Name, icon and channel', $this->channel()->get_field_groups()['legacy']['label'] );
+	}
+
+	/**
+	 * The allowed hosts are trimmed, in lower case, without blanks, repeats and anything that is not text, and in a list.
+	 */
+	public function test_the_allowed_hosts_are_clean() {
+		add_filter(
+			'sc_wpun_slack_allowed_hosts',
+			static function () {
+				return array( 'hooks.slack.com', 'HOOKS.slack.com', ' Hooks.Example.org ', '', "  \t", 5, array( 'x' ), 'hooks.example.org' );
+			}
+		);
+
+		$this->assertSame( array( 'hooks.slack.com', 'hooks.example.org' ), Slack_Channel::allowed_hosts() );
+	}
+
+	/**
+	 * The address is read without the spaces around it, with the scheme in any case.
+	 */
+	public function test_an_address_is_read_trimmed_and_in_any_case() {
+		$this->assertTrue( Slack_Channel::is_allowed_url( '  ' . self::URL . "  \n" ) );
+		$this->assertTrue( Slack_Channel::is_allowed_url( 'HTTPS://hooks.slack.com/services/T/B/X' ) );
+		$this->assertFalse( Slack_Channel::is_allowed_url( 'HTTP://hooks.slack.com/services/T/B/X' ) );
+		$this->assertFalse( Slack_Channel::is_allowed_url( '' ) );
+	}
+
+	/**
+	 * Nothing to check, or nothing that is text, is not an error of the address.
+	 */
+	public function test_the_check_of_the_address_leaves_what_is_not_text() {
+		$channel = $this->channel();
+
+		$this->assertTrue( $channel->check_webhook_url( '' ) );
+		$this->assertTrue( $channel->check_webhook_url( null ) );
+		$this->assertTrue( $channel->check_webhook_url( 5 ) );
+		$this->assertTrue( $channel->check_webhook_url( self::URL ) );
+		$this->assertWPError( $channel->check_webhook_url( 'https://example.org/x' ) );
+	}
+
+	/**
+	 * An emoji is the whole icon, in any case, and with spaces around it; text before or after it is not an emoji.
+	 */
+	public function test_the_shape_of_an_emoji_icon() {
+		$this->slack_answers( 200 );
+		$channel = $this->channel();
+
+		foreach ( array( ':Robot_Face:', ':thumbsup::SKIN-TONE-3:' ) as $icon ) {
+			$this->assertTrue( $channel->check_icon( $icon ), $icon );
+		}
+		foreach ( array( ':robot_face:more', 'more:robot_face:', 'HTTPS:' ) as $icon ) {
+			$this->assertWPError( $channel->check_icon( $icon ), $icon );
+		}
+
+		$channel->send( $this->notification(), $this->instance( array( 'icon' => '  :Robot_Face:  ' ) ) );
+		$this->assertSame( ':Robot_Face:', $this->sent_payload()['icon_emoji'] );
+		$channel->send( $this->notification(), $this->instance( array( 'icon' => 'HTTPS://example.org/icon.png' ) ) );
+		$this->assertSame( 'https://example.org/icon.png', $this->sent_payload()['icon_url'] );
+	}
+
+	/**
+	 * A setting that is not text is not sent, and does not stop the message.
+	 */
+	public function test_settings_that_are_not_text_are_left_out() {
+		$this->slack_answers( 200 );
+
+		$result = $this->channel()->send(
+			$this->notification(),
+			$this->instance(
+				array(
+					'channel'  => '  ',
+					'username' => array( 'x' ),
+					'icon'     => array( ':robot_face:' ),
+				)
+			)
+		);
+
+		$this->assertTrue( $result->is_success() );
+		foreach ( array( 'channel', 'username', 'icon_emoji', 'icon_url' ) as $key ) {
+			$this->assertArrayNotHasKey( $key, $this->sent_payload(), $key );
+		}
+	}
+
+	/**
+	 * An address of spaces is no address; one with spaces around it is requested without them.
+	 */
+	public function test_the_address_is_trimmed() {
+		$blank = $this->channel()->send( $this->notification(), $this->instance( array( 'webhook_url' => '   ' ) ) );
+		$this->assertSame( 'not_configured', $blank->get_code() );
+
+		$this->slack_answers( 200 );
+		$this->channel()->send( $this->notification(), $this->instance( array( 'webhook_url' => '  ' . self::URL . ' ' ) ) );
+		$this->assertSame( self::URL, $this->last_request()['url'] );
+	}
+
+	/**
+	 * The answer is read up to 64 KB.
+	 */
+	public function test_the_answer_is_limited_to_64_kb() {
+		$this->slack_answers( 200 );
+
+		$this->channel()->send( $this->notification(), $this->instance() );
+
+		$this->assertSame( 65536, $this->last_request()['args']['limit_response_size'] );
+	}
+
+	/**
+	 * Rate limiting is told as such, also when the body is one of the words of Slack.
+	 */
+	public function test_rate_limiting_wins_over_the_word_in_the_body() {
+		$this->slack_answers( 429, 'no_service', array( 'retry-after' => '30' ) );
+
+		$result = $this->channel()->send( $this->notification(), $this->instance() );
+
+		$this->assertSame( 'rate_limited', $result->get_code() );
+		$this->assertSame( 30, $result->get_retry_after() );
+	}
 }
