@@ -579,11 +579,11 @@ class Test_Slack_Channel extends WPUN_Slack_Test_Case {
 		add_filter(
 			'sc_wpun_slack_allowed_hosts',
 			static function () {
-				return array( ' Hooks.Example.org ', '', "  \t", 5, array( 'x' ), 'hooks.slack.com', 'HOOKS.slack.com', 'hooks.example.org' );
+				return array( 'hooks.slack.com', 'HOOKS.slack.com', ' Hooks.Example.org ', '', "  \t", 5, array( 'x' ), 'hooks.example.org' );
 			}
 		);
 
-		$this->assertSame( array( 'hooks.example.org', 'hooks.slack.com' ), Slack_Channel::allowed_hosts() );
+		$this->assertSame( array( 'hooks.slack.com', 'hooks.example.org' ), Slack_Channel::allowed_hosts() );
 	}
 
 	/**

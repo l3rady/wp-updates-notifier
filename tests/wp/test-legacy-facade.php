@@ -162,4 +162,82 @@ class Test_Legacy_Facade extends WPUN_Test_Case {
 
 		return $found;
 	}
+
+	/**
+	 * Old callers can still call each of these methods, so none is protected: a hook or a theme may call them.
+	 */
+	public function test_the_old_methods_stay_public() {
+		foreach ( array( 'do_update_check', 'send_slack_message', 'remove_update_nag_for_nonadmins', 'admin_settings_menu', 'settings_page', 'sc_wpun_settings_validate', 'send_test_slack', 'sc_wpun_settings_main_field_frequency', 'sc_wpun_settings_slack_notifications_text', 'sc_wpun_settings_slack_notifications_field_slack_notifications', 'sc_wpun_settings_slack_notifications_field_slack_webhook_url', 'sc_wpun_settings_slack_notifications_field_slack_channel_override' ) as $name ) {
+			$this->assertTrue( ( new ReflectionMethod( 'SC_WP_Updates_Notifier', $name ) )->isPublic(), $name );
+		}
+	}
+
+	/**
+	 * The old Slack method sends nothing and says so with false.
+	 */
+	public function test_the_old_slack_method_returns_false() {
+		$this->setExpectedDeprecated( 'SC_WP_Updates_Notifier::send_slack_message' );
+
+		$this->assertFalse( $this->legacy_facade()->send_slack_message( 'Hello' ) );
+		$this->assertSame( array(), $this->http_requests );
+	}
+
+	/**
+	 * The old check method runs the check.
+	 */
+	public function test_the_old_check_method_runs_the_check() {
+		$this->setExpectedDeprecated( 'SC_WP_Updates_Notifier::do_update_check' );
+		$this->save_settings();
+		$this->set_updates();
+		$this->save_state( false );
+
+		$this->legacy_facade()->do_update_check();
+
+		$this->assertNotFalse( sc_wpun()->state()->get()['last_check_time'] );
+	}
+
+	/**
+	 * The old settings methods do what the settings page does: the menu, the screen, the registration and the validation.
+	 */
+	public function test_the_old_settings_methods_delegate() {
+		foreach ( array( 'admin_settings_menu', 'settings_page', 'admin_settings_init', 'sc_wpun_settings_validate' ) as $name ) {
+			$this->setExpectedDeprecated( 'SC_WP_Updates_Notifier::' . $name );
+		}
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		$this->save_settings();
+		$facade = $this->legacy_facade();
+
+		unregister_setting( \WPUN\Settings::OPT_FIELD, \WPUN\Settings::OPT_FIELD );
+		$this->assertArrayNotHasKey( \WPUN\Settings::OPT_FIELD, get_registered_settings() );
+		$facade->admin_settings_init();
+		$this->assertArrayHasKey( \WPUN\Settings::OPT_FIELD, get_registered_settings() );
+
+		$facade->admin_settings_menu();
+		$slugs = array_merge( wp_list_pluck( $GLOBALS['submenu']['options-general.php'] ?? array(), 2 ), wp_list_pluck( $GLOBALS['submenu']['settings.php'] ?? array(), 2 ) );
+		$this->assertContains( \WPUN\Network_Context::SETTINGS_SLUG, $slugs );
+
+		ob_start();
+		$facade->settings_page();
+		$this->assertNotSame( '', ob_get_clean() );
+
+		$this->assertSame( sc_wpun()->settings()->stored(), $facade->sc_wpun_settings_validate( 'not an array' ) );
+	}
+
+	/**
+	 * The old nag method hides the update notice from people who cannot update when the setting says so.
+	 */
+	public function test_the_old_nag_method_hides_the_notice() {
+		$this->setExpectedDeprecated( 'SC_WP_Updates_Notifier::remove_update_nag_for_nonadmins' );
+		$this->save_settings( array( 'hide_updates' => true ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		add_action( 'admin_notices', 'update_nag', 3 );
+
+		$this->legacy_facade()->remove_update_nag_for_nonadmins();
+
+		$this->assertFalse( has_action( 'admin_notices', 'update_nag' ) );
+	}
 }

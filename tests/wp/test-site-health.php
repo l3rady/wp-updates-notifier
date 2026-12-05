@@ -525,4 +525,334 @@ class Test_Site_Health extends WPUN_Test_Case {
 		$this->assertSame( 'x', $health->add_tests( 'x' ) );
 		$this->assertSame( 'x', $health->add_debug_info( 'x' ) );
 	}
+
+	// Exact texts.
+
+	/**
+	 * The schedule details as the tests print them.
+	 *
+	 * @return string
+	 */
+	private function schedule_details() {
+		$schedule = sc_wpun()->status_report()->schedule();
+
+		return '<ul><li>Frequency: ' . $schedule['frequency'] . '</li><li>Next check: ' . $schedule['next_run'] . '</li><li>Last check: ' . $schedule['last_check'] . '</li></ul>';
+	}
+
+	/**
+	 * Each test has its label in the list of tests.
+	 */
+	public function test_the_labels_of_the_tests() {
+		$tests = $this->site_health( true )->add_tests( array( 'direct' => array() ) )['direct'];
+
+		$this->assertSame(
+			array(
+				'sc_wpun_schedule'         => 'WP Updates Notifier checks for updates',
+				'sc_wpun_wp_cron'          => 'WP-Cron is switched off for WP Updates Notifier',
+				'sc_wpun_channels'         => 'WP Updates Notifier has a channel to send through',
+				'sc_wpun_channel_modules'  => 'The modules of the WP Updates Notifier channels are available',
+				'sc_wpun_channel_delivery' => 'The last notification of each WP Updates Notifier channel was delivered',
+			),
+			wp_list_pluck( $tests, 'label' )
+		);
+	}
+
+	/**
+	 * The schedule test says what it found, with the schedule below.
+	 */
+	public function test_the_schedule_texts() {
+		$this->schedule( time() + self::HOUR );
+		$this->save_state( time() - 60 );
+		$good = $this->result( 'sc_wpun_schedule' );
+
+		$this->assertSame( 'WP Updates Notifier checks for updates', $good['label'] );
+		$this->assertSame( '<p>The update check is scheduled and running.</p>' . $this->schedule_details(), $good['description'] );
+
+		wp_clear_scheduled_hook( Scheduler::CRON_NAME );
+		$missing = $this->result( 'sc_wpun_schedule' );
+		$this->assertSame( 'WP Updates Notifier is not checking for updates', $missing['label'] );
+		$this->assertSame( '<p>The update check is not scheduled, so no update will be reported.</p>' . $this->schedule_details(), $missing['description'] );
+
+		$this->schedule( time() - 10 * self::HOUR );
+		$this->save_state( false );
+		$late = $this->result( 'sc_wpun_schedule' );
+		$this->assertSame( 'WP Updates Notifier is not checking for updates', $late['label'] );
+		$this->assertSame( '<p>The update checks are not running. The next one is long overdue and none ran lately. WP-Cron may not be running on this site.</p>' . $this->schedule_details(), $late['description'] );
+	}
+
+	/**
+	 * The limit is the interval of the frequency of the settings, whatever the event was scheduled with.
+	 */
+	public function test_the_interval_is_the_one_of_the_frequency() {
+		$this->save_settings( array( 'frequency' => 'daily' ) );
+		$this->schedule( time() - 3 * self::HOUR, 'hourly' );
+
+		$this->assertSame( 'good', $this->result( 'sc_wpun_schedule' )['status'] );
+	}
+
+	/**
+	 * An event with no interval is measured with the default frequency, when its frequency is not offered.
+	 */
+	public function test_an_event_without_an_interval_gets_the_default() {
+		$this->save_settings( array( 'frequency' => 'weekly' ) );
+		add_filter( 'sc_wpun_frequencies', static fn() => array( 'hourly', 'daily' ) );
+		add_filter(
+			'cron_schedules', // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval -- A schedule with no interval is what the test is about.
+			static function ( $schedules ) {
+				$schedules['zero'] = array(
+					'interval' => 0,
+					'display'  => 'Zero',
+				);
+				return $schedules;
+			}
+		);
+		wp_clear_scheduled_hook( Scheduler::CRON_NAME );
+		wp_schedule_event( time() - 90 * MINUTE_IN_SECONDS, 'zero', Scheduler::CRON_NAME );
+
+		$this->assertSame( 'good', $this->result( 'sc_wpun_schedule' )['status'], 'Ninety minutes late is inside twice the default hour.' );
+	}
+
+	/**
+	 * The WP-Cron test says why.
+	 */
+	public function test_the_wp_cron_texts() {
+		$health = $this->site_health( true );
+		$this->save_state( false );
+		$bad = $this->result( 'sc_wpun_wp_cron', $health );
+
+		$this->assertSame( 'WP-Cron is switched off, so WP Updates Notifier may not check', $bad['label'] );
+		$this->assertSame( '<p>DISABLE_WP_CRON is set and no update check ran lately. Make a server cron request wp-cron.php regularly, or run &quot;wp updates-notifier check&quot; from a server cron.</p>', $bad['description'] );
+
+		$this->save_state( time() - 60 );
+		$good = $this->result( 'sc_wpun_wp_cron', $health );
+		$this->assertSame( 'WP Updates Notifier checks run from a server cron', $good['label'] );
+		$this->assertSame( '<p>WP-Cron is switched off, and the update checks are running from a server cron.</p>', $good['description'] );
+	}
+
+	/**
+	 * The channel tests say why.
+	 */
+	public function test_the_channel_texts() {
+		$on = $this->result( 'sc_wpun_channels' );
+		$this->assertSame( 'WP Updates Notifier has a channel to send through', $on['label'] );
+		$this->assertSame( '<p>At least one channel is switched on and can send.</p>', $on['description'] );
+
+		$modules = $this->result( 'sc_wpun_channel_modules' );
+		$this->assertSame( 'The modules of the WP Updates Notifier channels are available', $modules['label'] );
+		$this->assertSame( '<p>Every channel that is switched on has its module.</p>', $modules['description'] );
+
+		$delivery = $this->result( 'sc_wpun_channel_delivery' );
+		$this->assertSame( 'The last notification of each WP Updates Notifier channel was delivered', $delivery['label'] );
+		$this->assertSame( '<p>No channel that is switched on failed its last delivery.</p>', $delivery['description'] );
+
+		sc_wpun_channels()->save( new Channel_Instance( 'email', 'email', 'Email', false, array( 'to' => 'a@example.org' ) ) );
+		$off = $this->result( 'sc_wpun_channels' );
+		$this->assertSame( 'WP Updates Notifier has no channel to send through', $off['label'] );
+		$this->assertSame( '<p>No channel is switched on and able to send, so nothing will be sent. Switch a channel on if you want to be told about updates.</p>', $off['description'] );
+	}
+
+	/**
+	 * A channel without its module is listed with its type and why.
+	 */
+	public function test_the_channel_modules_text_with_a_problem() {
+		sc_wpun_channels()->save( new Channel_Instance( 'gone', 'nomodule', 'Gone <b>', true ) );
+
+		$result = $this->result( 'sc_wpun_channel_modules' );
+
+		$this->assertSame( 'Some WP Updates Notifier channels cannot send', $result['label'] );
+		$this->assertSame( '<p>These channels are switched on, but their module is not available, so nothing is sent through them. Activate the add-on that provides the module, or switch the channel off.</p><ul><li>Gone &lt;b&gt; (<code>nomodule</code>): unknown module</li></ul>', $result['description'] );
+	}
+
+	/**
+	 * Every channel that failed is listed, with its label, the time and the message.
+	 */
+	public function test_the_delivery_text_lists_every_failure() {
+		sc_wpun_channels()->save( new Channel_Instance( 'second', 'email', 'Second', true, array( 'to' => 'b@example.org' ) ) );
+		$state                       = sc_wpun()->state()->get();
+		$state['channels']['email']  = array(
+			'notified'     => array(),
+			'skip_pending' => false,
+			'last_result'  => array(
+				'success' => false,
+				'message' => 'First <failed>',
+				'time'    => 1700000000,
+			),
+		);
+		$state['channels']['second'] = array(
+			'notified'     => array(),
+			'skip_pending' => false,
+			'last_result'  => array(
+				'success' => false,
+				'message' => 'Second failed',
+				'time'    => 1700000100,
+			),
+		);
+		sc_wpun()->network_context()->update_option( 'sc_wpun_state', $state );
+		$rows = array();
+		foreach ( sc_wpun()->status_report()->channels() as $row ) {
+			$rows[ $row['id'] ] = $row;
+		}
+
+		$result = $this->result( 'sc_wpun_channel_delivery' );
+
+		$this->assertSame( 'Some WP Updates Notifier channels failed to deliver', $result['label'] );
+		$this->assertSame(
+			'<p>The last delivery of these channels failed. The update will be tried again at the next check.</p><ul>'
+			. '<li>' . esc_html( $rows['email']['label'] ) . ' (' . $rows['email']['last_failure']['time'] . '): First &lt;failed&gt;</li>'
+			. '<li>' . esc_html( $rows['second']['label'] ) . ' (' . $rows['second']['last_failure']['time'] . '): Second failed</li></ul>',
+			$result['description']
+		);
+	}
+
+	/**
+	 * The actions of a result go to the settings address of the network context it was given.
+	 */
+	public function test_the_actions_use_the_given_network_context() {
+		$plugin  = sc_wpun();
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * A fixed address.
+			 *
+			 * @param string $tab Tab.
+			 * @return string
+			 */
+			public function settings_url( string $tab = '' ): string {
+				return 'https://example.org/custom-settings';
+			}
+		};
+		$health  = new Site_Health( $plugin->settings(), $plugin->state(), $plugin->channel_store(), new WPUN\Config_Report( $plugin->config(), $plugin->settings(), $plugin->channel_store(), $plugin->settings_groups() ), $plugin->status_report(), $plugin->settings_groups(), $context );
+
+		$this->assertStringContainsString( 'https://example.org/custom-settings', $health->channels_result()['actions'] );
+	}
+
+	/**
+	 * A waiting retry or hold is in the line of the channel, in both languages.
+	 */
+	public function test_the_channel_line_shows_when_it_waits() {
+		$state                      = sc_wpun()->state()->get();
+		$state['channels']['email'] = array(
+			'notified'     => array(),
+			'skip_pending' => false,
+			'retry_at'     => time() + 3600,
+			'held_until'   => time() + 7200,
+		);
+		sc_wpun()->network_context()->update_option( 'sc_wpun_state', $state );
+		$row = sc_wpun()->status_report()->channels()[0];
+
+		$fields = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields']['channel_email'];
+
+		$this->assertStringContainsString( 'Next try after: ' . $row['retry_at'] . '; Held until: ' . $row['held_until'], $fields['value'] );
+		$this->assertStringContainsString( 'retry at: ' . $row['retry_at'] . '; held until: ' . $row['held_until'], $fields['debug'] );
+	}
+
+	/**
+	 * The labels of the lines of the site info, and the muted items set in code.
+	 */
+	public function test_the_labels_of_the_debug_info_and_the_mutes_from_code() {
+		add_filter(
+			'sc_wpun_mutes',
+			static function ( $mutes ) {
+				$mutes[] = new WPUN\Mute(
+					array(
+						'type' => 'plugin',
+						'key'  => 'coded/coded.php',
+					)
+				);
+				return $mutes;
+			}
+		);
+
+		$fields = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields'];
+
+		$this->assertSame( 'Next check', $fields['schedule_next']['label'] );
+		$this->assertSame( 'WP-Cron switched off (DISABLE_WP_CRON)', $fields['wp_cron_disabled']['label'] );
+		$this->assertSame( 'coded/coded.php (plugin, always, set in code)', $fields['muted']['value'] );
+	}
+
+	/**
+	 * The copy for a support forum is in English whatever the language of the site.
+	 */
+	public function test_the_auto_update_line_is_copied_in_english() {
+		add_filter(
+			'gettext',
+			static function ( $text, $original, $domain ) {
+				return 'wp-updates-notifier' === $domain ? '[t] ' . $text : $text;
+			},
+			10,
+			3
+		);
+		add_filter( 'automatic_updater_disabled', '__return_true' );
+
+		$line = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields']['auto_updates'];
+		$this->assertSame( '[t] Disabled by AUTOMATIC_UPDATER_DISABLED or the automatic_updater_disabled filter', $line['value'] );
+		$this->assertSame( 'Disabled by AUTOMATIC_UPDATER_DISABLED or the automatic_updater_disabled filter', $line['debug'] );
+
+		remove_filter( 'automatic_updater_disabled', '__return_true' );
+		add_filter( 'file_mod_allowed', '__return_false' );
+		$line = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields']['auto_updates'];
+		$this->assertSame( '[t] Disabled by DISALLOW_FILE_MODS', $line['value'] );
+		$this->assertSame( 'Disabled by DISALLOW_FILE_MODS', $line['debug'] );
+
+		remove_filter( 'file_mod_allowed', '__return_false' );
+		$line = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields']['auto_updates'];
+		$this->assertContains( $line['debug'], array( 'Version control checkout', 'Can run' ), 'The checkout the tests run in may be under version control.' );
+		$this->assertSame( '[t] ' . $line['debug'], $line['value'] );
+	}
+
+	/**
+	 * The plugin's own Site Health follows the constant: the WP-Cron test is there only when it is set, and the site info says so.
+	 */
+	public function test_the_real_check_of_the_constant() {
+		$set = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
+
+		$tests = apply_filters( 'site_status_tests', array( 'direct' => array() ) );
+		$field = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields']['wp_cron_disabled'];
+
+		$this->assertSame( $set, isset( $tests['direct']['sc_wpun_wp_cron'] ) );
+		$this->assertSame( $set ? 'true' : 'false', $field['debug'] );
+		$this->assertSame( $set ? 'Yes' : 'No', $field['value'] );
+	}
+
+	/**
+	 * Every channel without its module is listed.
+	 */
+	public function test_every_channel_without_its_module_is_listed() {
+		sc_wpun_channels()->save( new Channel_Instance( 'gone_one', 'nomodule', 'One', true ) );
+		sc_wpun_channels()->save( new Channel_Instance( 'gone_two', 'othermodule', 'Two', true ) );
+
+		$description = $this->result( 'sc_wpun_channel_modules' )['description'];
+
+		$this->assertStringContainsString( '<li>One (<code>nomodule</code>): unknown module</li><li>Two (<code>othermodule</code>): unknown module</li></ul>', $description );
+	}
+
+	/**
+	 * The lines of the site info have a label of their own, and a channel says whether it is defined in code.
+	 */
+	public function test_the_labels_of_the_lines_of_the_site_info() {
+		add_filter(
+			'sc_wpun_channels',
+			static function ( $channels ) {
+				$channels[] = array(
+					'id'       => 'codey',
+					'type'     => 'email',
+					'label'    => 'Codey',
+					'enabled'  => true,
+					'settings' => array( 'to' => 'c@example.org' ),
+				);
+				return $channels;
+			}
+		);
+		sc_wpun()->config()->flush();
+
+		$fields = apply_filters( 'debug_information', array() )[ Site_Health::SECTION ]['fields'];
+
+		$this->assertSame( 'frequency', $fields['setting_frequency']['label'] );
+		$this->assertSame( 'Check frequency', $fields['schedule_frequency']['label'] );
+		$this->assertSame( 'Last check', $fields['schedule_last']['label'] );
+		$this->assertSame( 'Codey', $fields['channel_codey']['label'] );
+		$this->assertStringContainsString( 'Defined in code: Yes', $fields['channel_codey']['value'] );
+		$this->assertStringContainsString( 'code-defined: yes', $fields['channel_codey']['debug'] );
+		$this->assertStringContainsString( 'Defined in code: No', $fields['channel_email']['value'] );
+		$this->assertStringContainsString( 'code-defined: no', $fields['channel_email']['debug'] );
+	}
 }

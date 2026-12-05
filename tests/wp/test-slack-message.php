@@ -501,6 +501,7 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 		$this->assertSame( 'aaaaaaaa…', Slack_Message::escape_to_fit( 'aaaaaaaaaa&&', 15 ) );
 		$this->assertSame( 'éééééaaa…', Slack_Message::escape_to_fit( 'éééééaaaaa&&', 15 ) );
 		$this->assertSame( '…', Slack_Message::escape_to_fit( 'a' . str_repeat( '&', 20 ), 2 ), 'A proportion of less than one character gives the ellipsis.' );
+		$this->assertSame( 'aaaaaaa…', Slack_Message::escape_to_fit( 'aaaaaaaaaa&&', 14 ), 'The proportion is cut down, not rounded.' );
 	}
 
 	/**
@@ -792,6 +793,60 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 		$over = explode( "\n", $this->section_with_notes( 1 ) );
 		$this->assertCount( 3 + 9 + 1, $over );
 		$this->assertSame( 'tail', end( $over ), 'The note that did not fit is skipped and a shorter one is listed.' );
+	}
+
+	/**
+	 * Cut a text as the message does.
+	 *
+	 * @param string $text Text.
+	 * @param int    $max  Most characters.
+	 * @return string
+	 */
+	private function cut( $text, $max ) {
+		$method = new ReflectionMethod( Slack_Message::class, 'cut' );
+		$method->setAccessible( true );
+
+		return $method->invoke( null, $text, $max );
+	}
+
+	/**
+	 * A text of the limit is kept; a longer one is cut to the limit with an ellipsis, in characters, without a space before it.
+	 */
+	public function test_cut() {
+		$this->assertSame( 'abcde', $this->cut( 'abcde', 5 ) );
+		$this->assertSame( 'abcd…', $this->cut( 'abcdef', 5 ) );
+		$this->assertSame( 'abc…', $this->cut( 'abc def', 5 ), 'The space before the cut goes.' );
+		$this->assertSame( 'éééé…', $this->cut( 'éééééé', 5 ), 'Characters, not bytes.' );
+		$this->assertSame( 'ééééé', $this->cut( 'ééééé', 5 ) );
+	}
+
+	/**
+	 * Names, versions and notes are cut at their limits in the message.
+	 */
+	public function test_names_versions_and_notes_are_cut() {
+		$item = $this->item(
+			array(
+				'name'            => str_repeat( 'N', 150 ),
+				'current_version' => str_repeat( '1', 60 ),
+				'new_version'     => str_repeat( '2', 40 ),
+				'notes'           => array( str_repeat( 'x', 350 ) ),
+			)
+		);
+
+		$text = $this->section_texts( Slack_Message::build( $this->notification_of( array( $item ) ) ) )[0];
+		$rows = explode( "\n", $text );
+
+		$this->assertSame( '*' . str_repeat( 'N', 99 ) . '…* from version ' . str_repeat( '1', 39 ) . '… to ' . str_repeat( '2', 40 ), $rows[2] );
+		$this->assertSame( str_repeat( 'x', 299 ) . '…', $rows[3] );
+	}
+
+	/**
+	 * Line breaks and spaces around the site name are not in the title.
+	 */
+	public function test_the_site_name_is_one_trimmed_line() {
+		$message = Slack_Message::build( $this->notification( 1, 'Plugin ', array(), "\n My\nSite \t" ) );
+
+		$this->assertSame( 'There are updates available for My Site', $message['blocks'][0]['text']['text'] );
 	}
 
 	/**

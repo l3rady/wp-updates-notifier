@@ -929,4 +929,15 @@ class Test_Form_Panels extends WPUN_Test_Case {
 			$this->assertStringContainsString( '<a href="https://wordpress.org/plugins/' . $slug . '/" target="_blank" rel="noopener noreferrer">' . $text . '<span class="screen-reader-text">', $panel['content'] );
 		}
 	}
+
+	/**
+	 * The switch every instance has says what it does.
+	 */
+	public function test_the_enabled_field_has_its_labels() {
+		$field = \WPUN\Channel::enabled_field();
+
+		$this->assertSame( 'boolean', $field['type'] );
+		$this->assertSame( 'Enabled', $field['label'] );
+		$this->assertSame( array( 'on' => 'Send notifications through this channel' ), $field['labels'] );
+	}
 }

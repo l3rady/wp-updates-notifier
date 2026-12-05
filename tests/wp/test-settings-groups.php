@@ -1355,6 +1355,8 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 		$section = $info[ Site_Health::SECTION . '-infog' ];
 		$this->assertSame( 'Info group', $section['label'] );
 		$this->assertSame( 'from-constant (constant SC_WPUN_SETTING_INFOG__NAME)', $section['fields']['name']['value'] );
+		$this->assertSame( 'name', $section['fields']['name']['label'] );
+		$this->assertSame( 'token', $section['fields']['token']['label'] );
 		$this->assertSame( 'set (database)', $section['fields']['token']['value'] );
 		$this->assertSame( 'yes (default)', $section['fields']['enabled']['value'] );
 		$this->assertStringNotContainsString( self::SECRET, wp_json_encode( $info ) );

@@ -2221,4 +2221,346 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 		$this->assertCount( 1, $this->received(), 'The instance with a problem is skipped.' );
 		$this->assertSame( 'https://hooks.example.org/two', $this->received()[0]['url'] );
 	}
+
+	// More exact values: the excerpt, the checks and the preview.
+
+	/**
+	 * The excerpt of an answer with what the receiver may have echoed removed.
+	 *
+	 * @param string   $body    The answer.
+	 * @param string[] $secrets The secrets.
+	 * @return string
+	 */
+	private function excerpt( $body, array $secrets ) {
+		return $this->call_static( 'excerpt', array( $body, $secrets ) );
+	}
+
+	/**
+	 * The token of "Bearer token" is removed alone when it is 4 characters or more, from the first character on.
+	 */
+	public function test_the_token_of_a_credential_is_removed_alone() {
+		$this->assertSame( 'a [removed] b', $this->excerpt( 'a abcd b', array( 'Bearer abcd' ) ) );
+		$this->assertSame( 'x=[removed]', $this->excerpt( 'x=abcd', array( 'Bearer abcd' ) ), 'No space before it.' );
+		$this->assertSame( 'a abc b', $this->excerpt( 'a abc b', array( 'Bearer abc' ) ), 'Three characters are too common a word to hide.' );
+		$this->assertSame( '[removed]', $this->excerpt( 'Bearer abc', array( 'Bearer abc' ) ) );
+	}
+
+	/**
+	 * The key of "whsec_key" is removed alone, from its first character.
+	 */
+	public function test_the_key_of_a_signing_secret_is_removed_alone() {
+		$this->assertSame( 'key [removed] end', $this->excerpt( 'key ' . self::VECTOR . ' end', array( self::SECRET ) ) );
+		$this->assertSame( 'key [removed] end', $this->excerpt( 'key ' . self::SECRET . ' end', array( self::SECRET ) ) );
+	}
+
+	/**
+	 * The parts of an address are removed alone: the path and the query together, the path, the query.
+	 */
+	public function test_the_parts_of_an_address_are_removed() {
+		$this->assertSame( 'x [removed] y', $this->excerpt( 'x /in/SECRET-PATH-123?token=SECRET-QUERY-456 y', array( self::URL ) ) );
+		$this->assertSame( 'x [removed] y', $this->excerpt( 'x /in/SECRET-PATH-123 y', array( self::URL ) ) );
+		$this->assertSame( 'x [removed] y', $this->excerpt( 'x token=SECRET-QUERY-456 y', array( self::URL ) ) );
+		$this->assertSame( 'a abc and def=1 and [removed]', $this->excerpt( 'a abc and def=1 and abc?def=1', array( 'abc?def=1' ) ), 'A text that is no address is removed whole, not in parts.' );
+	}
+
+	/**
+	 * An answer that is not valid text gives an empty excerpt, without a notice.
+	 */
+	public function test_an_answer_that_is_not_valid_text_has_an_empty_excerpt() {
+		$excerpt = $this->run_failing_on_deprecation( fn() => $this->excerpt( "bad \xB1\x31 bytes", array( self::URL ) ) );
+
+		$this->assertSame( '', $excerpt );
+	}
+
+	/**
+	 * An answer of 300 is a redirect too.
+	 */
+	public function test_a_300_answer_is_a_redirect() {
+		$this->receiver_answers( 300 );
+
+		$result = $this->send( $this->notification(), $this->instance() );
+
+		$this->assertSame( 'redirected', $result->get_code() );
+	}
+
+	/**
+	 * A header name is a token to the end: a line break after it makes it no token.
+	 */
+	public function test_a_header_name_with_a_line_break_is_refused() {
+		$channel = new Webhook_Channel();
+
+		$this->assertWPError( $channel->check_header_name( "X-Name\n" ) );
+		$this->assertTrue( $channel->check_header_name( str_repeat( 'n', 64 ) ), '64 characters are the most.' );
+		$this->assertWPError( $channel->check_header_name( str_repeat( 'n', 65 ) ) );
+		$this->assertSame( array( 'headers', 'names', 'error' ), array_keys( $this->call_static( 'parse_headers', array( str_repeat( 'n', 64 ) . ': v' ) ) ) );
+		$this->assertNull( $this->call_static( 'parse_headers', array( str_repeat( 'n', 64 ) . ': v' ) )['error'] );
+	}
+
+	/**
+	 * Custom names that differ only in case are the same name: the second falls back to its standard one.
+	 */
+	public function test_custom_names_are_compared_without_case() {
+		$this->receiver_answers( 200 );
+
+		$this->send(
+			$this->notification(),
+			$this->instance(
+				array(
+					'header_names'     => 'custom',
+					'id_header'        => 'x-hook',
+					'timestamp_header' => 'X-HOOK',
+					'signature_header' => 'X-Hook-Sig',
+					'signing_secret'   => self::SECRET,
+				)
+			)
+		);
+
+		$this->assertSame( array( 'Content-Type', 'User-Agent', 'x-hook', 'webhook-timestamp', 'X-Hook-Sig' ), array_keys( $this->request()['args']['headers'] ) );
+	}
+
+	/**
+	 * A stored name of spaces counts as the standard name when the names are checked against each other.
+	 */
+	public function test_a_stored_name_of_spaces_is_the_standard_name() {
+		$result = $this->validate(
+			array(
+				'header_names'     => 'custom',
+				'timestamp_header' => 'webhook-id',
+			),
+			array( 'id_header' => '   ' )
+		);
+
+		$this->assert_error( $result, 'timestamp_header' );
+	}
+
+	/**
+	 * The name of the Advanced group is on the header names, and the preview shows the body as it is sent.
+	 */
+	public function test_the_group_of_the_header_names_and_the_preview_body() {
+		$channel = new Webhook_Channel();
+
+		$this->assertSame( 'advanced', $channel->get_fields()['header_names']['group'] );
+		$html = $channel->get_form_panels( new Channel_Instance( 'hook', 'webhook', 'Hook', true, array( 'url' => self::URL ) ) )['preview']['content'];
+		$this->assertStringContainsString( '/update-core.php', $html );
+		$this->assertStringNotContainsString( '\\/', $html, 'Slashes are not escaped.' );
+	}
+
+	/**
+	 * The message that says how to make a secret starts with what is wrong and ends with the command.
+	 */
+	public function test_the_secret_error_ends_with_the_command() {
+		$message = ( new Webhook_Channel() )->check_signing_secret( 'whsec_x' )->get_error_message();
+
+		$this->assertStringStartsWith( 'The signing secret must start with whsec_', $message );
+		$this->assertStringEndsWith( 'and into the receiver: printf \'whsec_%s\n\' "$(openssl rand -base64 32)"', $message );
+	}
+
+	/**
+	 * With https only turned off, an address still has to be http or https.
+	 */
+	public function test_a_scheme_that_is_not_http_is_refused_without_https_only() {
+		add_filter(
+			'sc_wpun_channel_fields',
+			static function ( $fields, $type ) {
+				if ( 'webhook' === $type ) {
+					unset( $fields['url']['https_only'] );
+				}
+				return $fields;
+			},
+			10,
+			2
+		);
+
+		$result = ( new Webhook_Channel() )->send( $this->notification(), new Channel_Instance( 'hook', 'webhook', 'Hook', true, array( 'url' => 'ftp://hooks.example.org/in' ) ) );
+
+		$this->assertSame( 'not_configured', $result->get_code() );
+		$this->assertSame( array(), $this->http_requests );
+	}
+
+	/**
+	 * A payload whose data has no items is sent as it is.
+	 */
+	public function test_a_payload_without_items_is_sent() {
+		add_filter(
+			'sc_wpun_channel_payload',
+			static function ( $payload ) {
+				unset( $payload['data']['items'] );
+				return $payload;
+			}
+		);
+		$this->receiver_answers( 200 );
+
+		$result = $this->send( $this->notification(), $this->instance() );
+
+		$this->assertTrue( $result->is_success() );
+		$this->assertArrayNotHasKey( 'items', $this->payload()['data'] );
+	}
+
+	/**
+	 * A collected item of an instance of another channel is never sent, whatever the check does after it.
+	 */
+	public function test_an_item_of_another_channel_is_not_collected() {
+		$item  = new Notification_Item(
+			array(
+				'type' => 'plugin',
+				'key'  => 'a/a.php',
+			)
+		);
+		$fired = 0;
+		add_action(
+			'sc_wpun_webhook_resolved_sent',
+			static function () use ( &$fired ) {
+				++$fired;
+			}
+		);
+
+		Webhook_Channel::collect_resolved( $item, 'updated', new Channel_Instance( 'mail', 'email', 'Mail', true ) );
+		Webhook_Channel::send_resolved( $this->notification( 0 ) );
+
+		$this->assertSame( 0, $fired );
+	}
+
+	/**
+	 * Entities for a quote are decoded before a secret is looked for, so a secret with a quote does not show.
+	 */
+	public function test_a_secret_with_a_quote_does_not_show_as_an_entity() {
+		$this->assertSame( 'a [removed] b', $this->excerpt( 'a it&#039;s-secret-123 b', array( "it's-secret-123" ) ) );
+		$this->assertSame( 'a [removed] b', $this->excerpt( 'a it&apos;s-secret-123 b', array( "it's-secret-123" ) ) );
+		$this->assertSame( 'a [removed] b', $this->excerpt( 'a it&quot;s-secret-123 b', array( 'it"s-secret-123' ) ) );
+	}
+
+	/**
+	 * The scheme of the address is read in any case.
+	 */
+	public function test_the_scheme_may_be_in_capitals() {
+		$this->receiver_answers( 200 );
+
+		$result = $this->send( $this->notification(), $this->instance( array( 'url' => 'HTTPS://hooks.example.org/in' ) ) );
+
+		$this->assertTrue( $result->is_success() );
+	}
+
+	/**
+	 * A timeout with a fraction is cut to whole seconds without a notice.
+	 */
+	public function test_a_timeout_with_a_fraction_is_whole_seconds() {
+		$this->receiver_answers( 200 );
+		$instance = $this->instance( array( 'timeout' => '5.5' ) );
+
+		$result = $this->run_failing_on_deprecation( fn() => $this->send( $this->notification(), $instance ) );
+
+		$this->assertTrue( $result->is_success() );
+		$this->assertSame( 5, $this->request()['args']['timeout'] );
+	}
+
+	/**
+	 * A line of spaces among the extra headers is a blank line.
+	 */
+	public function test_a_line_of_spaces_among_the_headers_is_blank() {
+		$out = $this->call_static( 'parse_headers', array( "A: 1\n   \n\t\nB: 2" ) );
+
+		$this->assertNull( $out['error'] );
+		$this->assertSame(
+			array(
+				'A' => '1',
+				'B' => '2',
+			),
+			$out['headers']
+		);
+	}
+
+	/**
+	 * The name that is used is remembered in lower case too.
+	 */
+	public function test_a_used_name_is_remembered_without_case() {
+		$this->receiver_answers( 200 );
+
+		$this->send(
+			$this->notification(),
+			$this->instance(
+				array(
+					'header_names'     => 'custom',
+					'id_header'        => 'X-HOOK',
+					'timestamp_header' => 'x-hook',
+					'signature_header' => 'X-Hook-Sig',
+					'signing_secret'   => self::SECRET,
+				)
+			)
+		);
+
+		$this->assertSame( array( 'Content-Type', 'User-Agent', 'X-HOOK', 'webhook-timestamp', 'X-Hook-Sig' ), array_keys( $this->request()['args']['headers'] ) );
+	}
+
+	/**
+	 * A stored name with spaces around it is compared without them.
+	 */
+	public function test_a_stored_name_with_spaces_is_compared_trimmed() {
+		$result = $this->validate(
+			array(
+				'header_names'     => 'custom',
+				'timestamp_header' => 'webhook-timestamp',
+			),
+			array( 'id_header' => ' webhook-timestamp ' )
+		);
+
+		$this->assert_error( $result, 'timestamp_header' );
+	}
+
+	/**
+	 * The excerpt has no space at either end.
+	 */
+	public function test_the_excerpt_is_trimmed() {
+		$this->assertSame( 'a b', $this->excerpt( "  a \n\n b  ", array( self::URL ) ) );
+	}
+
+	/**
+	 * Nothing is attempted, and nothing is announced, once another channel took the type.
+	 */
+	public function test_no_attempt_is_made_once_another_channel_replaced_the_type() {
+		$instance = $this->instance();
+		$item     = new Notification_Item(
+			array(
+				'type' => 'plugin',
+				'key'  => 'a/a.php',
+			)
+		);
+		$fired    = 0;
+		add_action(
+			'sc_wpun_webhook_resolved_sent',
+			static function () use ( &$fired ) {
+				++$fired;
+			}
+		);
+		$this->assertTrue( sc_wpun()->channels()->replace( new Test_Channel( 'webhook' ) ) );
+
+		try {
+			Webhook_Channel::collect_resolved( $item, 'updated', $instance );
+			Webhook_Channel::send_resolved( $this->notification( 0 ) );
+		} finally {
+			sc_wpun()->channels()->unregister( 'webhook' );
+		}
+
+		$this->assertSame( 0, $fired );
+	}
+
+	/**
+	 * What the receiver says about the headers that are not secret stays in the excerpt, also when the names have capitals.
+	 */
+	public function test_public_headers_are_not_removed_from_the_excerpt() {
+		$this->receiver_answers( 500, array(), 'got application/json from X-Hook-Id' );
+
+		$result = $this->send(
+			$this->notification(),
+			$this->instance(
+				array(
+					'header_names'     => 'custom',
+					'id_header'        => 'X-Hook-Id',
+					'timestamp_header' => 'X-Hook-Time',
+					'signature_header' => 'X-Hook-Sig',
+				)
+			)
+		);
+
+		$this->assertSame( 'got application/json from X-Hook-Id', $result->get_context()['body_excerpt'] );
+	}
 }

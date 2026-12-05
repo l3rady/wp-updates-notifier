@@ -976,4 +976,24 @@ class Test_Email_Channel extends WPUN_Test_Case {
 		$this->assertTrue( $result->is_success() );
 		$this->assertSame( array( 'good@example.org' ), $to );
 	}
+
+	/**
+	 * A format saved with spaces around it is still the format.
+	 */
+	public function test_the_format_is_read_without_spaces() {
+		$this->channel->send( $this->notification(), $this->instance( array( 'format' => ' html ' ) ) );
+
+		$this->assertStringStartsWith( 'text/html', $this->mailer()->ContentType );
+	}
+
+	/**
+	 * The recipients, the sender, the reply address and the prefix can come from outside the form.
+	 */
+	public function test_the_fields_that_may_come_from_outside() {
+		$fields = $this->channel->get_fields();
+
+		foreach ( array( 'to', 'from', 'reply_to', 'subject_prefix' ) as $name ) {
+			$this->assertTrue( $fields[ $name ]['show_external'], $name );
+		}
+	}
 }

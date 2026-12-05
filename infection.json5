@@ -39,6 +39,8 @@
 
         "Coalesce": {
             "ignoreSourceCodeByRegex": [
+                // The default frequency is hourly, and an hour is the interval of it.
+                ".*return \\$offered\\[ Scheduler::DEFAULT_FREQUENCY \\]\\['interval'\\] \\?\\? HOUR_IN_SECONDS;.*",
                 // A group id that is not valid is never registered, so it is never a repeat: the order of these two does not show.
                 ".*return \\$this->id_problem\\( \\$group \\)$.*"
             ]
@@ -46,6 +48,8 @@
 
         "PregMatchRemoveDollar": {
             "ignoreSourceCodeByRegex": [
+                // createFromFormat() refuses text after the date, so the second check catches it.
+                ".*preg_match\\( '/\\^\\[0-9\\]\\{4\\}-.*",
                 // Item_Types::exists() checks the same pattern, so the type is refused there.
                 ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*"
             ]
@@ -53,6 +57,8 @@
 
         "PregMatchRemoveCaret": {
             "ignoreSourceCodeByRegex": [
+                // createFromFormat() refuses text before the date, so the second check catches it.
+                ".*preg_match\\( '/\\^\\[0-9\\]\\{4\\}-.*",
                 // Item_Types::exists() checks the same pattern, so the type is refused there.
                 ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*"
             ]
@@ -76,6 +82,8 @@
 
         "LessThan": {
             "ignoreSourceCodeByRegex": [
+                // Only the current second differs, and the clock moves on.
+                ".*\\$event->timestamp < time\\(\\) - self::OVERDUE_INTERVALS.*",
                 // With every item shown the shortened copy is the same as the whole.
                 ".*\\$shown = \\$count < \\$total \\? .*",
                 // At equal counts nothing is gone, and an empty list resolves nothing.
@@ -85,6 +93,10 @@
 
         "GreaterThan": {
             "ignoreSourceCodeByRegex": [
+                // At a length of 0 the candidate is only the ellipsis, which the line after the loop returns as well.
+                "\\s*while \\( \\$length > 0 \\) \\{",
+                // get_userdata( 0 ) is false, as no user is.
+                ".*\\$user  = \\$row\\['user'\\] > 0 \\? get_userdata\\(.*",
                 // Equal ranks are the same severity, so the first stays.
                 ".*self::rank\\( \\(string\\) \\$severity \\) > self::rank\\( \\$highest \\).*",
                 // A value of 0 is 0 either way.
@@ -117,6 +129,57 @@
         // Mutants that change nothing anyone can observe. Each is ignored by the text of its line, with the reason.
         "CastString": {
             "ignoreSourceCodeByRegex": [
+                // external_source() takes text, so PHP converts the key.
+                ".*\\$this->store->external_source\\( \\$instance->get_id\\(\\), \\(string\\) \\$name \\).*",
+                // A subject of another type is used as text by wp_mail(), whose answer is the same.
+                "\\s*'subject' => \\(string\\) \\$subject,",
+                // get_setting() takes text, so PHP converts the key.
+                ".*\\$this->display_field\\( \\$instance->get_setting\\( \\(string\\) \\$name \\), \\$field \\).*",
+                // sc_wpun_instance_problems() takes text, so PHP converts the key.
+                ".*sc_wpun_instance_problems\\( \\(string\\) \\$id \\).*",
+                // A body of another type is used as text by wp_mail(), whose answer is the same.
+                "\\s*'body'\\s+=> \\(string\\) \\$body,",
+                // The value is a scalar, and trim() takes it as text.
+                ".*\\? trim\\( \\(string\\) \\$settings\\[ \\$name \\] \\) : \\$fallback;.*",
+                // is_scalar() was tested, and wp_json_encode() gives false only for a value it cannot encode, which the method turns into empty text.
+                ".*return is_scalar\\( \\$value \\) \\? \\(string\\) \\$value : \\(string\\) wp_json_encode\\( \\$value \\);.*",
+                // sc_wpun_instance_waiting_until() takes text, so PHP converts the key.
+                ".*sc_wpun_instance_waiting_until\\( \\(string\\) \\$id \\).*",
+                // A group id that is a number is the same array key, and is never empty text.
+                ".*if \\( '' !== \\(string\\) \\$id && is_array\\( \\$group \\).*",
+                ".*\\$clean\\[ \\(string\\) \\$id \\] = \\$group;.*",
+                // A type that is a number is the same array key, and str_replace() takes it as text.
+                ".*ucfirst\\( str_replace\\( '_', ' ', \\(string\\) \\$type \\) \\).*",
+                // item_link_text() takes text, so PHP converts the key.
+                ".*item_link_text\\( \\(string\\) \\$label, \\$name \\).*",
+                // sprintf() writes the code as text.
+                ".*sprintf\\( __\\( 'The email could not be sent \\(%s\\)\\.'.*",
+                // An icon is text or empty: is_icon() checks it before this.
+                ".*'icon'\\s+=> \\(string\\) \\$icon,.*",
+                // WP-CLI gives the value of a flag as text, and the methods that take it take text.
+                ".*\\(string\\) \\\\WP_CLI\\\\Utils\\\\get_flag_value\\( \\$assoc_args, '(format|fields)'.*",
+                // The same: find() takes text, and the message writes it as text.
+                ".*get\\( \\(string\\) \\$id \\).*",
+                ".*sprintf\\( __\\( 'There is no channel instance .*",
+                // Written out as text by the line, whatever it is.
+                ".*\\\\WP_CLI::line\\( \\(string\\) wp_json_encode\\( \\$data, JSON_PRETTY_PRINT \\) \\);.*",
+                // The id is joined to text, and switch_enabled() takes text.
+                ".*\\$id\\s+= \\(string\\) \\$id;.*",
+                // A missing type is null, which is no type either way.
+                ".*\\$type\\s+= \\(string\\) array_shift\\( \\$args \\);.*",
+                // resolve() takes text, so PHP converts the name.
+                ".*\\$this->resolve\\( \\$type, \\(string\\) \\$name, .*",
+                // The name of a plugin or theme is text from WordPress.
+                ".*\\$name = \\(string\\) \\$plugins\\[ \\$key \\]\\['Name'\\];.*",
+                ".*\\$name = \\(string\\) wp_get_theme\\( \\$key \\)->get\\( 'Name' \\);.*",
+                // wp_date() returns false only for a time zone that is not valid, and the site's is.
+                ".*return \\(string\\) wp_date\\( 'Y-m-d H:i:s T', \\$timestamp \\);.*",
+                // A field name that is a number is the same array key, and the label is shown as text.
+                ".*\\$this->groups->entry\\( \\$id, \\(string\\) \\$name, __METHOD__ \\).*",
+                ".*\\$fields\\[ \\(string\\) \\$name \\] = array\\(.*",
+                "\\s*'label' => \\(string\\) \\$name,",
+                // preg_replace() only returns null on a PCRE error, which this pattern cannot cause.
+                ".*return \\(string\\) preg_replace\\( '/\\[A-Za-z0-9\\._%.*, self::REDACTED, \\$value \\);.*",
                 // get_plugins() gives the name as text.
                 ".*'name'\\s+=> \\(string\\) \\$data\\['Name'\\],.*",
                 // The method returns text, so PHP converts the value, and a missing option is false, which becomes empty text.
@@ -289,6 +352,10 @@
         },
         "FalseValue": {
             "ignoreSourceCodeByRegex": [
+                // Only a multisite activation reads it, and this suite runs on a single site.
+                ".*public function (de)?activate\\( \\$network_wide = false \\) \\{.*",
+                // The items of the check always carry the flag.
+                ".*'auto_update'\\s+=> true === \\( \\$item->get_flags\\(\\)\\['auto_update'\\] \\?\\? false \\),.*",
                 // The values are typed already when they are supplied, so what the old 0, 1 and 2 would mean is never asked.
                 ".*return \\$this->normalise\\( \\$supplied, \\$this->stored\\(\\), false \\);.*",
                 // Core has no legacy 0, 1 and 2.
@@ -308,6 +375,10 @@
         },
         "CastBool": {
             "ignoreSourceCodeByRegex": [
+                // Only the truth of the value is used.
+                ".*if \\( ! \\(bool\\) apply_filters\\( 'sc_wpun_email_mute_links'.*",
+                // run_check(), describe() and mute() take a boolean, so PHP converts the flag.
+                ".*\\$(dry_run|force|skip)\\s+= \\(bool\\) \\\\WP_CLI\\\\Utils\\\\get_flag_value\\(.*",
                 // bool_setting() takes a boolean, so PHP converts the fallback.
                 ".*\\$this->bool_setting\\( \\$values, \\$key, \\(bool\\) \\$fallbacks\\[ \\$key \\] \\).*",
                 // The value is only tested for truth.
@@ -339,6 +410,10 @@
         },
         "DecrementInteger": {
             "ignoreSourceCodeByRegex": [
+                // A hidden count of -1 is not above 0 either.
+                ".*\\$hidden = 0;.*",
+                // (int) reads the leading digits of the whole match as it does the group, and the line has no other number that is seen.
+                ".*return time\\(\\) \\+ \\(int\\) \\$parts\\[1\\] \\* \\$units\\[ \\$parts\\[2\\] \\];.*",
                 // Mute clamps a time below 0 to 0.
                 ".*'time'\\s+=> \\$entry\\['time'\\] \\?\\? 0,.*",
                 // Starting the search one below 0 asks for no fewer items than 0, which is the text already kept.
@@ -377,6 +452,8 @@
         "UnwrapArrayUnique": {
             // A parent theme that is also the active one is only listed twice; array_flip() folds it.
             "ignoreSourceCodeByRegex": [
+                // Every type is used up by the first mention, so a repeat has no room left.
+                ".*foreach \\( array_unique\\( array_merge\\( array_keys\\( \\$labels \\), array_keys\\( \\$by \\) \\) \\) as \\$type \\) \\{.*",
                 // Only array_flip() and in_array() read the list, which a repeat does not change.
                 ".*return array_unique\\( array\\( get_stylesheet\\(\\), get_template\\(\\) \\) \\);.*",
                 // Only array_flip() and in_array() read the list, which a repeat does not change.
@@ -388,6 +465,9 @@
         },
         "TrueValue": {
             "ignoreSourceCodeByRegex": [
+                // isset() is true for false as well as for true.
+                ".*\\$seen\\[ \\$key \\] = true;.*",
+                ".*\\$seen\\[ strtolower\\( \\$names\\[ \\$setting \\] \\) \\] = true;.*",
                 // Only the keys of the list are read.
                 ".*\\$snoozed\\[ \\$item->get_type\\(\\) \\]\\[ \\$item->get_key\\(\\) \\] = true;.*",
                 // isset() is true for false as well as for true.
@@ -403,6 +483,12 @@
         },
         "CastInt": {
             "ignoreSourceCodeByRegex": [
+                // floor() gives a whole number, which mb_substr() takes as the integer.
+                ".*\\$length = max\\( 0, \\(int\\) floor\\(.*",
+                // The same: a numeric string multiplies as the integer does.
+                ".*return time\\(\\) \\+ \\(int\\) \\$parts\\[1\\] \\* \\$units\\[ \\$parts\\[2\\] \\];.*",
+                // WordPress stores the interval of an event as a number, and the method returns an integer.
+                ".*\\(int\\) \\$event->interval.*",
                 // get_current_blog_id() returns an integer already.
                 ".*return \\$this->is_network\\(\\) \\? \\$this->main_site_id\\(\\) : \\(int\\) get_current_blog_id\\(\\);.*",
                 // An array key.
@@ -424,6 +510,29 @@
                 ".*\\(int\\) \\$this->column_count\\(\\),.*"
             ]
         },
+        "MinusEqual": {
+            "ignoreSourceCodeByRegex": [
+                // pack() stops at the limit, so a room that is left too big or too small changes nothing that is listed.
+                ".*\\$left   -= count\\( \\$items \\);.*"
+            ]
+        },
+
+        "LessThanOrEqualTo": {
+            "ignoreSourceCodeByRegex": [
+                // With no room left, a type with no entries is not listed by pack(), which stops at the limit.
+                "\\s*if \\( \\$left <= 0 \\) \\{",
+                // Only an expiry in this very second differs, and it is past by the time it is used.
+                ".*if \\( \\$expires <= time\\(\\) \\) \\{.*"
+            ]
+        },
+
+        "GreaterThanOrEqualTo": {
+            "ignoreSourceCodeByRegex": [
+                // Only the current second differs, and the clock moves on.
+                ".*return false !== \\$last && \\$last >= time\\(\\) - self::RECENT_INTERVALS.*"
+            ]
+        },
+
         "Break_": {
             // Once one instance has not been told, the answer is no; carrying on with the others cannot change it.
             "ignore": ["WPUN\\Notifier::without_notified"]
@@ -445,6 +554,8 @@
         },
         "UnwrapTrim": {
             "ignoreSourceCodeByRegex": [
+                // A setting of spaces gives an icon that is no icon, which adds nothing to the payload either way.
+                ".*if \\( is_string\\( \\$icon \\) && '' !== trim\\( \\$icon \\) \\) \\{.*",
                 // Notification_Item trims the versions already.
                 ".*preg_match\\( '/\\^\\\\d\\+\\(\\\\\\.\\\\d\\+\\)\\*/', trim\\( \\$version \\), \\$matches \\).*",
                 // The mailer skips a blank recipient.
@@ -465,6 +576,8 @@
         },
         "Continue_": {
             "ignoreSourceCodeByRegex": [
+                // The last setting that is kept in code only; nothing follows it.
+                "continue; // Code-only setting\\.",
                 // Show About is the last setting, so nothing follows to be skipped.
                 "continue; // Code-only settings have no field\\."
             ]
@@ -509,6 +622,8 @@
         },
         "LogicalAnd": {
             "ignoreSourceCodeByRegex": [
+                // The WordPress test bootstrap defines DISABLE_WP_CRON as true, so the second operand is true when the first is.
+                ".*return defined\\( 'DISABLE_WP_CRON' \\) && DISABLE_WP_CRON;.*",
                 // An empty version is never lower than the site's, so the comparison is false on its own.
                 ".*version_compare\\( wp_get_wp_version\\(\\), \\$requires_wp, '<' \\).*",
                 // WordPress always defines WP_DEBUG.
@@ -555,6 +670,8 @@
         },
         "PregMatchRemoveFlags": {
             "ignoreSourceCodeByRegex": [
+                // The date was trimmed before this, which takes a line break off the end, so the D flag changes nothing.
+                ".*preg_match\\( '/\\^\\[0-9\\]\\{4\\}-.*",
                 // Item_Types::exists() checks the same pattern, so the type is refused there.
                 ".*preg_match\\( '/\\^\\[a-z0-9_\\]\\+\\$/D', \\$type \\) \\|\\| ! Item_Types::exists.*",
                 // The D flag stops a trailing newline matching, and the constraint was trimmed before this.
@@ -583,6 +700,8 @@
         },
         "UnwrapArraySlice": {
             "ignoreSourceCodeByRegex": [
+                // pack() stops at the limit, so entries after the room that is left are never listed.
+                ".*\\$items   = array_slice\\( \\$by\\[ \\$type \\], 0, \\$left \\);.*",
                 // The tabs that are already in the list keep their place in a union.
                 ".*\\$defaults = array_slice\\( \\$defaults, 0, 3, true \\) \\+ .*"
             ]
