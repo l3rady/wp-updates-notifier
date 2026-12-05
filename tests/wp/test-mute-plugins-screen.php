@@ -1015,4 +1015,413 @@ class Test_Mute_Plugins_Screen extends WPUN_Test_Case {
 		$this->set_updates();
 		$this->assertSame( '', $this->update_message(), 'No update is waiting any more.' );
 	}
+
+	// Mutation sweep (#640): hooks, guards, markup and return values.
+
+	/**
+	 * A screen with a context that answers as given.
+	 *
+	 * @param bool $network Whether the plugin runs for the network.
+	 * @return Plugins_Screen_Mutes
+	 */
+	private function stub_screen( $network ) {
+		$context = new class( $network ) extends WPUN\Network_Context {
+			/**
+			 * Whether it is network mode.
+			 *
+			 * @var bool
+			 */
+			private $stub_network;
+
+			/**
+			 * Set the answer.
+			 *
+			 * @param bool $network Network mode.
+			 */
+			public function __construct( $network ) {
+				$this->stub_network = $network;
+			}
+
+			/**
+			 * Network mode, as given.
+			 *
+			 * @return bool
+			 */
+			public function is_network(): bool {
+				return $this->stub_network;
+			}
+
+			/**
+			 * Admin screen address.
+			 *
+			 * @param string $path Path.
+			 * @return string
+			 */
+			public function admin_page_url( string $path ): string {
+				return admin_url( 'stub-' . $path );
+			}
+		};
+
+		return new Plugins_Screen_Mutes( sc_wpun_mutes(), sc_wpun()->mute_actions(), sc_wpun()->notices(), $context );
+	}
+
+	/**
+	 * The priority and the number of arguments a method is hooked with.
+	 *
+	 * @param string $hook   Hook.
+	 * @param string $method Method of the screen.
+	 * @return array|null
+	 */
+	private function hooked_with( $hook, $method ) {
+		global $wp_filter;
+		$screen = sc_wpun()->plugins_screen_mutes();
+		foreach ( $wp_filter[ $hook ]->callbacks ?? array() as $priority => $callbacks ) {
+			foreach ( $callbacks as $callback ) {
+				if ( is_array( $callback['function'] ) && $screen === $callback['function'][0] && $method === $callback['function'][1] ) {
+					return array( $priority, $callback['accepted_args'] );
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Set the query arguments of a request to a handler's process method.
+	 *
+	 * @param string $action Admin-post action.
+	 * @param array  $fields Fields; the token is made for them unless given.
+	 */
+	private function request( $action, array $fields = array() ) {
+		$fields = array_merge(
+			array(
+				'action' => $action,
+				'type'   => 'plugin',
+				'key'    => 'hello.php',
+			),
+			$fields
+		);
+		$value  = $fields['version'] ?? ( $fields['seconds'] ?? '' );
+		if ( ! isset( $fields['_wpnonce'] ) ) {
+			$fields['_wpnonce'] = wp_create_nonce( $action . '|plugin|' . $fields['key'] . ( '' === $value ? '' : '|' . $value ) );
+		}
+		$_GET     = $fields;
+		$_REQUEST = $fields;
+	}
+
+	/**
+	 * Run code with every PHP warning thrown, so a read of a missing value fails the test.
+	 *
+	 * @param callable $code The code.
+	 */
+	private function with_warnings_thrown( callable $code ) {
+		set_error_handler(
+			static function ( $number, $message ) {
+				throw new ErrorException( $message, 0, $number ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- A test.
+			}
+		);
+		try {
+			$code();
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	/**
+	 * The hooks run at the usual priority, with the arguments the methods read.
+	 */
+	public function test_the_hooks_have_their_priority_and_arguments() {
+		$this->load_screen();
+
+		$this->assertSame( array( 10, 3 ), $this->hooked_with( 'handle_bulk_actions-plugins', 'handle_bulk_actions' ) );
+		$this->assertSame( array( 10, 4 ), $this->hooked_with( 'plugin_action_links', 'action_links' ) );
+		$this->assertSame( array( 10, 4 ), $this->hooked_with( 'plugin_row_meta', 'row_meta' ) );
+	}
+
+	/**
+	 * The screen hooks only where the plugin runs: the site's list on a site, the network's list for a network.
+	 */
+	public function test_the_screen_hooks_only_where_the_plugin_runs() {
+		$network = $this->stub_screen( true );
+		$network->load();
+		$this->assertFalse( has_filter( 'handle_bulk_actions-plugins-network', array( $network, 'handle_bulk_actions' ) ), 'A site admin screen, network mode.' );
+		$this->assertFalse( has_filter( 'handle_bulk_actions-plugins', array( $network, 'handle_bulk_actions' ) ) );
+		$this->assertFalse( has_action( 'network_admin_notices', array( sc_wpun()->notices(), 'render' ) ) );
+
+		$site = $this->stub_screen( false );
+		set_current_screen( 'plugins-network' );
+		$site->load();
+		$this->assertFalse( has_filter( 'handle_bulk_actions-plugins', array( $site, 'handle_bulk_actions' ) ), 'The network admin screen, site mode.' );
+
+		set_current_screen( 'plugins' );
+		$site->load();
+		$this->assertNotFalse( has_filter( 'handle_bulk_actions-plugins', array( $site, 'handle_bulk_actions' ) ) );
+	}
+
+	/**
+	 * Update data that is not a list of updates hooks nothing, and does not warn.
+	 */
+	public function test_update_data_that_is_not_a_list_hooks_nothing() {
+		$cases = array(
+			'missing'          => null,
+			'not an object'    => 'text',
+			'no response'      => (object) array(),
+			'response a text'  => (object) array( 'response' => 'text' ),
+			'response nothing' => (object) array( 'response' => null ),
+		);
+		foreach ( $cases as $label => $transient ) {
+			delete_site_transient( 'update_plugins' );
+			if ( null !== $transient ) {
+				set_site_transient( 'update_plugins', $transient );
+			}
+			remove_all_actions( 'in_plugin_update_message-hello.php' );
+
+			$this->with_warnings_thrown( array( $this, 'load_screen' ) );
+
+			$this->assertFalse( has_action( 'in_plugin_update_message-hello.php' ), $label );
+		}
+	}
+
+	/**
+	 * The row links are exactly a link: its class, address, name and text.
+	 */
+	public function test_the_row_links_are_built_exactly() {
+		$this->load_screen();
+
+		$links = $this->action_links();
+		$this->assertMatchesRegularExpression( '#^<a class="sc-wpun-mute" href="[^"]+" aria-label="Mute update notifications for Hello Dolly">Mute update notifications</a>$#', $links['sc_wpun_mute'] );
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$links = $this->action_links();
+		$this->assertMatchesRegularExpression( '#^<a class="sc-wpun-unmute" href="[^"]+" aria-label="Unmute update notifications for Hello Dolly">Unmute update notifications</a>$#', $links['sc_wpun_unmute'] );
+	}
+
+	/**
+	 * The link names the plugin by its file when the data holds no usable name.
+	 */
+	public function test_the_link_names_the_plugin_by_its_file_without_a_name() {
+		$this->load_screen();
+
+		$this->with_warnings_thrown(
+			function () {
+				foreach ( array( 'text', null, array(), array( 'Name' => '' ), array( 'Name' => 5 ) ) as $data ) {
+					$links = apply_filters( 'plugin_action_links', array(), 'hello.php', $data, 'all' );
+					$this->assertStringContainsString( 'aria-label="Mute update notifications for hello.php"', $links['sc_wpun_mute'], wp_json_encode( $data ) );
+				}
+			}
+		);
+	}
+
+	/**
+	 * Links are left out for an empty or odd file, for something that is not a list, and in the lists core does not offer them for.
+	 */
+	public function test_the_filters_leave_what_they_cannot_use_alone() {
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$this->load_screen();
+
+		$this->with_warnings_thrown(
+			function () {
+				$this->assertSame( array(), apply_filters( 'plugin_action_links', array(), '', array(), 'all' ), 'An empty file.' );
+				$this->assertSame( array(), apply_filters( 'plugin_action_links', array(), 5, array(), 'all' ), 'Not a file.' );
+				$this->assertSame( 'text', apply_filters( 'plugin_action_links', 'text', 'hello.php', array(), 'all' ), 'Not a list.' );
+				$this->assertSame( array(), apply_filters( 'plugin_action_links', array(), 'hello.php', array(), 'mustuse' ) );
+
+				$this->assertSame( array( 'x' ), apply_filters( 'plugin_row_meta', array( 'x' ), '', array(), 'all' ), 'An empty file.' );
+				$this->assertSame( array( 'x' ), apply_filters( 'plugin_row_meta', array( 'x' ), 5, array(), 'all' ), 'Not a file.' );
+				$this->assertSame( 'text', apply_filters( 'plugin_row_meta', 'text', 'hello.php', array(), 'all' ), 'Not a list.' );
+				$this->assertSame( array( 'x' ), apply_filters( 'plugin_row_meta', array( 'x' ), 'hello.php', array(), 'mustuse' ) );
+				$this->assertSame( array( 'x' ), apply_filters( 'plugin_row_meta', array( 'x' ), 'hello.php', array(), 'dropins' ) );
+			}
+		);
+	}
+
+	/**
+	 * The row meta holds the note as one element, and the undo only for a skip or a snooze a user who cannot see core's notice may undo.
+	 */
+	public function test_the_row_meta_note_and_undo() {
+		$this->can_update_plugins();
+		$this->load_screen();
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$this->assertSame( array( 'By Someone', '<span class="sc-wpun-muted-note">Update notifications muted</span>' ), $this->row_meta() );
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', '2.0.0' );
+		$this->assertSame( array( 'By Someone', '<span class="sc-wpun-muted-note">Notifications for version 2.0.0 are skipped</span>' ), $this->row_meta(), 'Core shows the notice, with the undo.' );
+
+		if ( is_multisite() ) {
+			revoke_super_admin( self::$admin_id ); // A super admin holds every capability, whatever the filter says.
+		}
+		$this->cannot_update_plugins();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+		$this->assertSame( array( 'By Someone', '<span class="sc-wpun-muted-note">Update notifications muted</span>' ), $this->row_meta(), 'Muted for good: nothing to undo.' );
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', '2.0.0' );
+		$meta = $this->row_meta();
+		$this->assertCount( 3, $meta );
+		$this->assertMatchesRegularExpression( '#^<a class="sc-wpun-unmute" href="[^"]+" aria-label="Undo skipping the version">Undo</a>$#', $meta[2] );
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', null, 'api', time() + HOUR_IN_SECONDS );
+		$meta = $this->row_meta();
+		$this->assertCount( 3, $meta );
+		$this->assertMatchesRegularExpression( '#^<a class="sc-wpun-unmute" href="[^"]+" aria-label="Undo snoozing">Undo</a>$#', $meta[2] );
+	}
+
+	/**
+	 * The update notice is a skip link and the snooze links, or what was skipped and the undo, with the spaces between them.
+	 */
+	public function test_the_update_notice_markup_is_exact() {
+		$this->can_update_plugins();
+		$this->load_screen();
+
+		$this->assertMatchesRegularExpression(
+			'#^ <a class="sc-wpun-skip" [^>]*>Don&\#039;t notify me about version 2\.0\.0</a> <span class="sc-wpun-snooze-links">Snooze: <a class="sc-wpun-snooze" [^>]*>1 day</a> &middot; <a class="sc-wpun-snooze" [^>]*>1 week</a> &middot; <a class="sc-wpun-snooze" [^>]*>30 days</a></span>$#',
+			$this->update_message()
+		);
+
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', '2.0.0' );
+		$this->assertMatchesRegularExpression( '#^ Notifications for version 2\.0\.0 are skipped\. <a class="sc-wpun-unmute" [^>]*>Undo</a>$#', $this->update_message() );
+	}
+
+	/**
+	 * The update notice method is for anyone to call: it prints the links.
+	 */
+	public function test_the_update_notice_method_prints_the_links() {
+		ob_start();
+		sc_wpun()->plugins_screen_mutes()->update_message( 'hello.php' );
+
+		$this->assertStringContainsString( 'sc_wpun_skip', ob_get_clean() );
+	}
+
+	/**
+	 * A bulk action of core's, or of another plugin, is passed on: no notice, no change.
+	 */
+	public function test_other_bulk_actions_are_passed_on_without_a_notice() {
+		$this->load_screen();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+
+		$this->assertSame( 'back', apply_filters( 'handle_bulk_actions-plugins', 'back', 'delete-selected', array( 'hello.php' ) ) );
+		$this->assertNull( $this->notice() );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+	}
+
+	/**
+	 * Muting a selection leaves a plugin that is muted for good alone, goes on to the next, and adds what went wrong to the summary.
+	 */
+	public function test_a_bulk_mute_summary() {
+		$this->load_screen();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+
+		apply_filters( 'handle_bulk_actions-plugins', 'back', 'sc_wpun_bulk_mute', array( 'hello.php', 'gone/gone.php' ) );
+		$notice = $this->notice();
+
+		$this->assertSame( 'Update notifications muted for 0 plugins. That plugin or theme is not installed.', $notice['message'] );
+		$this->assertFalse( $notice['success'] );
+	}
+
+	/**
+	 * Muting a selection with a plugin whose version is skipped mutes it for good.
+	 */
+	public function test_a_bulk_mute_replaces_a_skipped_version() {
+		$this->load_screen();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php', '2.0.0' );
+
+		apply_filters( 'handle_bulk_actions-plugins', 'back', 'sc_wpun_bulk_mute', array( 'hello.php' ) );
+
+		$this->assertSame( 'Update notifications muted for 1 plugin.', $this->notice()['message'] );
+		$this->assertTrue( sc_wpun_mutes()->get( 'plugin', 'hello.php' )->is_always() );
+	}
+
+	/**
+	 * After a bulk action the user goes back to where the form sent them, or to the Plugins screen.
+	 */
+	public function test_a_bulk_action_goes_back_to_the_screen() {
+		$screen = $this->stub_screen( false );
+		$home   = admin_url( 'stub-plugins.php' );
+
+		$this->assertSame( 'https://example.org/back', $screen->handle_bulk_actions( 'https://example.org/back', 'sc_wpun_bulk_mute', array() ) );
+		$this->assertSame( $home, $screen->handle_bulk_actions( '', 'sc_wpun_bulk_mute', array() ) );
+		$this->assertSame( $home, $screen->handle_bulk_actions( false, 'sc_wpun_bulk_unmute', array() ) );
+	}
+
+	/**
+	 * A request for something other than a plugin is refused, even with a valid token for the plugin.
+	 */
+	public function test_a_request_for_a_theme_is_refused() {
+		$this->request( 'sc_wpun_mute', array( 'type' => 'theme' ) );
+
+		$this->assertFalse( sc_wpun()->plugins_screen_mutes()->process_mute() );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+	}
+
+	/**
+	 * The process methods say whether the request was allowed, and do their part.
+	 */
+	public function test_the_process_methods_say_whether_the_request_was_allowed() {
+		$screen = sc_wpun()->plugins_screen_mutes();
+
+		$this->request( 'sc_wpun_skip', array( 'version' => '2.0.0' ) );
+		$this->assertTrue( $screen->process_skip() );
+		$this->assertSame( '2.0.0', sc_wpun_mutes()->get( 'plugin', 'hello.php' )->get_until() );
+
+		$this->request( 'sc_wpun_unmute' );
+		$this->assertTrue( $screen->process_unmute() );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+
+		$this->request( 'sc_wpun_unmute', array( '_wpnonce' => 'bad' ) );
+		$this->assertFalse( $screen->process_unmute() );
+	}
+
+	/**
+	 * A snooze length is a whole number the list offers: no leading zero, nothing after it, and not whatever a text counts as.
+	 */
+	public function test_a_snooze_length_must_be_a_plain_number_the_list_offers() {
+		add_filter(
+			'sc_wpun_snooze_durations',
+			static function ( $durations ) {
+				$durations[123] = '123 seconds';
+				$durations[1]   = '1 second';
+				return $durations;
+			}
+		);
+		$screen = sc_wpun()->plugins_screen_mutes();
+
+		foreach ( array( '0123', '86400abc', 'abc', '-5', '1.5' ) as $seconds ) {
+			$this->request( 'sc_wpun_snooze', array( 'seconds' => $seconds ) );
+			$this->assertTrue( $screen->process_snooze(), $seconds );
+			$this->assertSame( 'That length of snooze is not offered. Reload the page and try again.', $this->notice()['message'], $seconds );
+			$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ), $seconds );
+		}
+
+		$this->request( 'sc_wpun_snooze', array( 'seconds' => '123' ) );
+		$this->assertTrue( $screen->process_snooze() );
+		$this->assertEqualsWithDelta( time() + 123, sc_wpun_mutes()->get( 'plugin', 'hello.php' )->get_expires(), 5 );
+	}
+
+	/**
+	 * A request whose extra value is empty is refused, though its token is valid.
+	 */
+	public function test_a_request_with_an_empty_extra_value_is_refused() {
+		$screen = sc_wpun()->plugins_screen_mutes();
+
+		$this->request( 'sc_wpun_skip', array( 'version' => '' ) );
+		$this->assertFalse( $screen->process_skip() );
+
+		$this->request( 'sc_wpun_snooze', array( 'seconds' => '' ) );
+		$this->assertFalse( $screen->process_snooze() );
+		$this->assertNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+	}
+
+	/**
+	 * A plugin with no file is not offered a skip link, though an update is recorded for that file.
+	 */
+	public function test_a_plugin_with_no_file_gets_no_skip_link() {
+		$this->cannot_update_plugins();
+		set_site_transient(
+			'update_plugins',
+			(object) array( 'response' => array( '' => (object) array( 'new_version' => '2.0.0' ) ) )
+		);
+		$this->load_screen();
+
+		$this->assertSame( array( 'x' ), apply_filters( 'plugin_row_meta', array( 'x' ), '', array(), 'all' ) );
+	}
 }

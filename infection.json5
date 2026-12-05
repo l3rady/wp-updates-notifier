@@ -41,7 +41,8 @@
             "self::\\$warned\\[ \\$id \\] = true;",
             // Needs a request in which WordPress has not loaded its plugin functions, as in WP-Cron.
             "require_once ABSPATH \\. 'wp-admin/includes/plugin\\.php';.*",
-            "if \\( ! function_exists\\( 'get_plugin_data' \\) \\) \\{"
+            "if \\( ! function_exists\\( 'get_plugin_data' \\) \\) \\{",
+            "if \\( ! function_exists\\( 'get_plugins' \\) \\) \\{"
         ],
 
         // Mutants that change nothing anyone can observe. Each is ignored by the text of its line, with the reason.
@@ -79,7 +80,19 @@
                 ".*\\$item = trim\\( \\(string\\) \\$item \\);.*",
                 ".*\\$admin_email = \\(string\\) get_option\\( 'admin_email' \\);.*",
                 // Enum_Field::cast_external() already returns the key as a string, so this cast never sees a number.
-                ".*\\$settings\\['frequency'\\] = \\(string\\) \\$frequency->get_value\\(\\);.*"
+                ".*\\$settings\\['frequency'\\] = \\(string\\) \\$frequency->get_value\\(\\);.*",
+                // Plugin files and theme folders become integer keys when they are numbers, and WordPress gives every theme a name, so the folder is never the value.
+                ".*\\$items\\['plugin'\\]\\[ \\(string\\) \\$file \\] = .*",
+                ".*\\$items\\['theme'\\]\\[ \\(string\\) \\$stylesheet \\] = .*",
+                ".*\\$name\\s+= \\(string\\) \\$theme->get\\( 'Name' \\);.*",
+                ".*\\$muted\\[ \\(string\\) \\$row\\['type'\\] \\]\\[ \\(string\\) \\$row\\['key'\\] \\] = .*",
+                // wp_date() returns false only for a time zone that is not valid, and the site's is.
+                ".*\\$snooze = \\(string\\) wp_date\\(.*",
+                // A mute that is not for good has a version, so the cast changes nothing.
+                ".*\\(string\\) \\$mute->get_until\\(\\).*",
+                // The key is an integer when it is a number, and the string parameter takes a number as text.
+                ".*\\$waiting\\[ \\(string\\) \\$file \\] = .*",
+                ".*'sc-wpun-snooze', 'seconds', \\(string\\) \\$seconds.*"
             ]
         },
         "FalseValue": {
@@ -117,7 +130,11 @@
                 // No retry time at all or minus one is not in the future either way.
                 ".*\\$channels\\[ \\$id \\]\\['retry_at'\\] \\?\\? 0 \\) > time\\(\\).*",
                 // The first number of a wildcard constraint, read as a number from the whole match or from the group.
-                ".*\\$major = \\(int\\) \\$match\\[1\\].*"
+                ".*\\$major = \\(int\\) \\$match\\[1\\].*",
+                // On PHP 8.2 and later getLastErrors() is false when the time was read without a warning, so the counts are read only on older PHP.
+                ".*false === \\$errors \\|\\| \\( 0 === \\$errors\\['warning_count'\\].*",
+                // The lengths of a snooze are positive, so -1 is never one of them.
+                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
             ]
         },
         "UnwrapArrayUnique": {
@@ -128,7 +145,9 @@
             "ignoreSourceCodeByRegex": [
                 // isset() is true for false as well as for true.
                 ".*self::\\$reported\\[ \\$constraint \\] = true.*",
-                ".*\\$chosen\\[ \\$item \\] = true;.*"
+                ".*\\$chosen\\[ \\$item \\] = true;.*",
+                // array_diff_key() reads the keys of the muted items, not the values.
+                ".*\\$muted\\[ \\(string\\) \\$row\\['type'\\] \\]\\[ \\(string\\) \\$row\\['key'\\] \\] = true;.*"
             ]
         },
         "CastInt": {
@@ -138,7 +157,12 @@
                 // min() of halves: a float with no seconds fraction is compared the same as the integer.
                 ".*\\$tolerance = \\(int\\) min\\(.*",
                 // PHP does the arithmetic on a numeric string just the same.
-                ".*\\$(major|minor) = \\(int\\) \\$match\\[[12]\\].*"
+                ".*\\$(major|minor) = \\(int\\) \\$match\\[[12]\\].*",
+                // A numeric string is the same array key as the integer, and adds the same.
+                ".*snooze_durations\\(\\)\\[ \\(int\\) \\$length \\] \\).*",
+                ".*\\$snooze = \\(string\\) wp_date\\( 'Y-m-d.*",
+                // A match of the pattern is a plain number, which is the same key as its integer, and adds the same.
+                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
             ]
         },
         "Break_": {
@@ -195,7 +219,9 @@
                 // The text of a developer notice about a field that asks for a display it cannot give.
                 "\\$shown = is_string\\( \\$field\\['display'\\] \\).*",
                 ".*cannot show several choices.*",
-                "\\s*\\$multiple"
+                "\\s*\\$multiple",
+                // WordPress names every theme, so the folder is never the name.
+                ".*\\$items\\['theme'\\]\\[ \\(string\\) \\$stylesheet \\] = .*"
             ]
         },
         "LogicalAnd": {
@@ -205,7 +231,29 @@
                 // A header line that is not text is dropped by wp_mail() as well.
                 "if \\( is_string\\( \\$line \\) && 1 !== preg_match.*",
                 // None of the five settings is required, and all have a label.
-                "\\$title = \\( isset\\( \\$schema\\['label'\\] \\).*"
+                "\\$title = \\( isset\\( \\$schema\\['label'\\] \\).*",
+                // Every caller of link_url() gives the name and the value of the extra argument together, or neither.
+                ".*if \\( '' !== \\$arg && '' !== \\$value \\) \\{.*",
+                // A prefilled form has a link, and a link to a muted item has no option to select.
+                ".*selected\\( null !== \\$linked && null !== \\$prefill && .*"
+            ]
+        },
+        "Identical": {
+            "ignoreSourceCodeByRegex": [
+                // On PHP 8.2 and later getLastErrors() is false when the time was read without a warning, so the counts are read only on older PHP.
+                ".*false === \\$errors \\|\\| \\( 0 === \\$errors\\['warning_count'\\].*"
+            ]
+        },
+        "LogicalAndAllSubExprNegation": {
+            "ignoreSourceCodeByRegex": [
+                // On PHP 8.2 and later getLastErrors() is false when the time was read without a warning, so the counts are read only on older PHP.
+                ".*false === \\$errors \\|\\| \\( 0 === \\$errors\\['warning_count'\\].*"
+            ]
+        },
+        "LogicalOr": {
+            "ignoreSourceCodeByRegex": [
+                // Text that is not a string is refused by the checks after this one: the type is not 'plugin', the key is empty, or the token is not valid.
+                ".*! is_string\\( \\$_GET\\[ self::ARG_TYPE \\] \\) \\|\\| ! is_string\\( \\$_GET\\[ self::ARG_KEY \\] \\).*"
             ]
         },
         "ProtectedVisibility": {
@@ -215,7 +263,9 @@
         "PregMatchRemoveFlags": {
             "ignoreSourceCodeByRegex": [
                 // The D flag stops a trailing newline matching, and the constraint was trimmed before this.
-                ".*preg_match\\( '/\\^\\(.*"
+                ".*preg_match\\( '/\\^\\(.*",
+                // The length was cleaned by sanitize_text_field(), which takes a line break off the end.
+                ".*\\$seconds = 1 === preg_match\\( '/\\^\\[1-9\\]\\[0-9\\]\\*\\$/D'.*"
             ]
         },
         "SharedCaseRemoval": {
