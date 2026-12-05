@@ -1986,7 +1986,9 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 	 */
 	private function call_static( $method, array $args ) {
 		$reflection = new ReflectionMethod( Webhook_Channel::class, $method );
-		$reflection->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true ); // Needed before PHP 8.1, deprecated in 8.5: run_failing_on_deprecation() would fail on it.
+		}
 
 		return $reflection->invokeArgs( null, $args );
 	}

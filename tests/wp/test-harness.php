@@ -285,11 +285,14 @@ class Test_Harness extends WPUN_Test_Case {
 	public function test_run_failing_on_deprecation_throws_on_a_deprecation_only() {
 		$this->assertSame( 'ok', $this->run_failing_on_deprecation( static fn() => 'ok' ) );
 
-		try {
-			$this->run_failing_on_deprecation( static fn() => strlen( null ) ); // phpcs:ignore PHPCompatibility -- The deprecation is the point.
-			$this->fail( 'A deprecation should throw.' );
-		} catch ( RuntimeException $e ) {
-			$this->assertStringContainsString( 'strlen()', $e->getMessage() );
+		// Passing null to strlen() is deprecated from PHP 8.1; before that there is nothing to throw.
+		if ( PHP_VERSION_ID >= 80100 ) {
+			try {
+				$this->run_failing_on_deprecation( static fn() => strlen( null ) ); // phpcs:ignore PHPCompatibility -- The deprecation is the point.
+				$this->fail( 'A deprecation should throw.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( 'strlen()', $e->getMessage() );
+			}
 		}
 
 		$previous = set_error_handler( static fn() => true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_set_error_handler -- Test only.
