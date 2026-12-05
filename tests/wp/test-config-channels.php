@@ -720,4 +720,347 @@ class Test_Config_Channels extends WPUN_Test_Case {
 		$this->assertSame( 'misconfigured', $results['email']->get_code() );
 		$this->assertTrue( $results['second']->is_success() );
 	}
+
+	/**
+	 * Register a channel of type `odd` whose check of the settings answers with the verdict it was given.
+	 *
+	 * @param array $fields  Field schema.
+	 * @param mixed $verdict What validate_settings() returns: a WP_Error, or the settings.
+	 * @return void
+	 */
+	private function register_channel_with_verdict( array $fields, $verdict ) {
+		$channel          = new class( 'odd', $fields ) extends Test_Fields_Channel {
+			/**
+			 * What validate_settings() returns.
+			 *
+			 * @var mixed
+			 */
+			public $verdict;
+
+			/**
+			 * The verdict.
+			 *
+			 * @param array $settings Settings.
+			 * @param array $stored   Stored settings.
+			 * @return mixed
+			 */
+			public function validate_settings( array $settings, array $stored = array() ) {
+				return $this->verdict;
+			}
+		};
+		$channel->verdict = $verdict;
+		sc_wpun()->channels()->register( $channel );
+	}
+
+	/**
+	 * The problems the configuration holds for a key, as their messages.
+	 *
+	 * @param string $key Key.
+	 * @return string[]
+	 */
+	private function messages_for( $key ) {
+		return array_column( wp_list_filter( sc_wpun()->config()->problems(), array( 'key' => $key ) ), 'message' );
+	}
+
+	/**
+	 * A channel that refuses the supplied settings is blamed on the field it names, or on every supplied field.
+	 */
+	public function test_the_channels_verdict_blames_the_field_it_names() {
+		$fields = array(
+			'one' => array( 'type' => 'text' ),
+			'two' => array( 'type' => 'text' ),
+		);
+		sc_wpun_channels()->save( new Channel_Instance( 'blamed', 'odd', 'Blamed', true, array( 'one' => 'stored one' ) ) );
+		$this->add_source(
+			array(
+				'SC_WPUN_CHANNEL_BLAMED__ONE' => 'supplied one',
+				'SC_WPUN_CHANNEL_BLAMED__TWO' => 'supplied two',
+			)
+		);
+		$message = 'The value is not valid for this channel.';
+
+		$this->register_channel_with_verdict( $fields, new WP_Error( 'bad', 'Refused.' ) );
+		$this->assertSame( array( 'SC_WPUN_CHANNEL_BLAMED__ONE', 'SC_WPUN_CHANNEL_BLAMED__TWO' ), sc_wpun_channels()->problems( 'blamed' ), 'No field named: all of them.' );
+		$this->assertSame( array( $message ), $this->messages_for( 'SC_WPUN_CHANNEL_BLAMED__ONE' ) );
+		$this->assertSame( array( $message ), $this->messages_for( 'SC_WPUN_CHANNEL_BLAMED__TWO' ) );
+		$this->assertSame( 'stored one', sc_wpun_channels()->get( 'blamed' )->get_setting( 'one' ), 'A refused value is put back.' );
+		$this->assertNull( sc_wpun_channels()->get( 'blamed' )->get_setting( 'two' ) );
+
+		sc_wpun()->channels()->unregister( 'odd' );
+		sc_wpun()->config()->flush();
+		$this->register_channel_with_verdict( $fields, new WP_Error( 'bad', 'Refused.', array( 'field' => 'two' ) ) );
+		$this->assertSame( array( 'SC_WPUN_CHANNEL_BLAMED__TWO' ), sc_wpun_channels()->problems( 'blamed' ), 'The named field only.' );
+		$this->assertSame( 'supplied one', sc_wpun_channels()->get( 'blamed' )->get_setting( 'one' ) );
+
+		sc_wpun()->channels()->unregister( 'odd' );
+		sc_wpun()->config()->flush();
+		$this->register_channel_with_verdict( $fields, new WP_Error( 'bad', 'Refused.', array( 'field' => 'stored_only' ) ) );
+		$this->assertSame( array(), sc_wpun_channels()->problems( 'blamed' ), 'A field that is not supplied is not ours to report.' );
+
+		sc_wpun()->channels()->unregister( 'odd' );
+		sc_wpun()->config()->flush();
+		$this->register_channel_with_verdict( $fields, new WP_Error( 'bad', 'Refused.', array( 'other' => 1 ) ) );
+		$this->assertSame( array( 'SC_WPUN_CHANNEL_BLAMED__ONE', 'SC_WPUN_CHANNEL_BLAMED__TWO' ), sc_wpun_channels()->problems( 'blamed' ), 'Data with no field names none.' );
+		$this->assertSame( array( $message ), $this->messages_for( 'SC_WPUN_CHANNEL_BLAMED__ONE' ), 'Told as a refusal, not as an error.' );
+
+		sc_wpun()->channels()->unregister( 'odd' );
+		sc_wpun()->config()->flush();
+		$this->register_channel_with_verdict( $fields, new WP_Error( 'bad', 'Refused.', 'not an array' ) );
+		$this->assertSame( array( 'SC_WPUN_CHANNEL_BLAMED__ONE', 'SC_WPUN_CHANNEL_BLAMED__TWO' ), sc_wpun_channels()->problems( 'blamed' ), 'Data that is not a list names no field.' );
+	}
+
+	/**
+	 * A sanitizer runs when it is callable, is left alone when it is not, and one that throws does not stop the next field.
+	 */
+	public function test_supplied_values_pass_through_the_field_sanitizers() {
+		$this->register_channel_with_verdict(
+			array(
+				'upper' => array(
+					'type'              => 'text',
+					'sanitize_callback' => 'strtoupper',
+				),
+				'nofn'  => array(
+					'type'              => 'text',
+					'sanitize_callback' => 'no_such_function_in_this_plugin',
+				),
+				'boom'  => array(
+					'type'              => 'text',
+					'sanitize_callback' => static function () {
+						throw new RuntimeException( 'sanitizer blew up on ' . self::SECRET ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- A test.
+					},
+				),
+				'after' => array( 'type' => 'text' ),
+			),
+			array( 'upper' => 'kept' )
+		);
+		sc_wpun_channels()->save( new Channel_Instance( 'sane', 'odd', 'Sane', true ) );
+		$this->add_source(
+			array(
+				'SC_WPUN_CHANNEL_SANE__UPPER' => 'abc',
+				'SC_WPUN_CHANNEL_SANE__NOFN'  => 'raw',
+				'SC_WPUN_CHANNEL_SANE__BOOM'  => 'x',
+				'SC_WPUN_CHANNEL_SANE__AFTER' => 'later',
+			)
+		);
+
+		$instance = sc_wpun_channels()->get( 'sane' );
+
+		$this->assertSame( 'raw', $instance->get_setting( 'nofn' ) );
+		$this->assertSame( 'later', $instance->get_setting( 'after' ), 'The field after the one that threw is still read.' );
+		$this->assertNull( $instance->get_setting( 'boom' ) );
+		$this->assertSame( array( 'SC_WPUN_CHANNEL_SANE__BOOM' ), sc_wpun_channels()->problems( 'sane' ) );
+		$this->assertSame( array( 'The value could not be checked: RuntimeException was thrown.' ), $this->messages_for( 'SC_WPUN_CHANNEL_SANE__BOOM' ) );
+	}
+
+	/**
+	 * The channel's own check may clean a supplied value; the cleaned value is used.
+	 */
+	public function test_a_value_cleaned_by_the_channel_is_used() {
+		$this->register_channel_with_verdict(
+			array(
+				'one' => array( 'type' => 'text' ),
+				'two' => array( 'type' => 'text' ),
+			),
+			array(
+				'one'   => 'cleaned',
+				'other' => 'ignored',
+			)
+		);
+		sc_wpun_channels()->save( new Channel_Instance( 'tidy', 'odd', 'Tidy', true ) );
+		$this->add_source(
+			array(
+				'SC_WPUN_CHANNEL_TIDY__ONE' => 'dirty',
+				'SC_WPUN_CHANNEL_TIDY__TWO' => 'as supplied',
+			)
+		);
+
+		$instance = sc_wpun_channels()->get( 'tidy' );
+
+		$this->assertSame( 'cleaned', $instance->get_setting( 'one' ) );
+		$this->assertSame( 'as supplied', $instance->get_setting( 'two' ) );
+		$this->assertNull( $instance->get_setting( 'other' ) );
+	}
+
+	/**
+	 * Notices for a channel's bad field names, and for a channel whose fields cannot be read, are told once per type and name.
+	 */
+	public function test_developer_notices_are_told_once_per_type_and_name() {
+		$notices = array();
+		set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Capturing the notices the plugin raises under WP_DEBUG.
+			static function ( $number, $message ) use ( &$notices ) {
+				$notices[] = $message;
+				return true;
+			},
+			E_USER_NOTICE
+		);
+		$this->setExpectedIncorrectUsage( 'WPUN\Channel_Store::external_schemas' );
+		$told = array();
+		add_action(
+			'doing_it_wrong_run',
+			static function ( $function_name, $message ) use ( &$told ) {
+				$told[] = $message;
+			},
+			10,
+			2
+		);
+
+		try {
+			// 'ab' with 'x__' and 'a' with 'bx__' would be one text without a separator; 'a' with 'x__' and 'b' with 'x__' without the type.
+			foreach ( array(
+				'ab' => array( 'x__' ),
+				'a'  => array( 'bx__', 'x__', 'y__' ),
+				'b'  => array( 'x__' ),
+			) as $type => $names ) {
+				$fields = array();
+				foreach ( $names as $name ) {
+					$fields[ $name ] = array( 'type' => 'text' );
+				}
+				sc_wpun()->channels()->register( new Test_Fields_Channel( 'odd' . $type, $fields ) );
+				sc_wpun_channels()->save( new Channel_Instance( 'told_' . $type, 'odd' . $type, 'Told', true ) );
+				sc_wpun_channels()->get( 'told_' . $type );
+				sc_wpun_channels()->get( 'told_' . $type );
+			}
+
+			$channel = new Test_Throwing_Fields_Channel( 'boom_one' );
+			sc_wpun()->channels()->register( $channel );
+			sc_wpun()->channels()->register( new Test_Throwing_Fields_Channel( 'boom_two' ) );
+			$channel->explode = true;
+			$other            = sc_wpun()->channels()->get( 'boom_two' );
+			$other->explode   = true;
+			foreach ( array( 'boom_one', 'boom_two' ) as $type ) {
+				sc_wpun_channels()->save( new Channel_Instance( 'told_' . $type, $type, 'Boom', true ) );
+				sc_wpun_channels()->get( 'told_' . $type );
+				sc_wpun_channels()->get( 'told_' . $type );
+			}
+		} finally {
+			restore_error_handler();
+			foreach ( array( 'oddab', 'odda', 'oddb', 'boom_one', 'boom_two' ) as $type ) {
+				sc_wpun()->channels()->unregister( $type );
+			}
+		}
+
+		$this->assertCount( 5, $told, 'One for each type and name.' );
+		$this->assertCount( 2, preg_grep( '/fields of the "boom_(one|two)" channel could not be read/', $notices ), 'One for each type that could not be read.' );
+	}
+
+	/**
+	 * The text of a bad list of channels in code, and the number of the entry it is about.
+	 */
+	public function test_problems_with_channels_defined_in_json_say_what_and_where() {
+		$json = static function ( $text ) {
+			remove_all_filters( 'sc_wpun_channels_json' );
+			add_filter( 'sc_wpun_channels_json', static fn() => $text );
+			sc_wpun()->config()->flush();
+			sc_wpun_channels()->all();
+
+			return array_column( wp_list_filter( sc_wpun()->config()->problems(), array( 'key' => 'SC_WPUN_CHANNELS' ) ), 'message' );
+		};
+
+		$this->assertSame( array( 'The JSON must be a list of channels.' ), $json( '"just text"' ), 'Valid JSON that is not a list.' );
+		$this->assertSame( array( 'The JSON must be a list of channels.' ), $json( '5' ) );
+		$this->assertSame( array( 'Syntax error' ), $json( '{ not json' ), 'The kind of error, not the content.' );
+
+		$this->assertSame(
+			array(
+				'Channel 2 repeats the id of an earlier channel and was skipped.',
+				'Channel 3 is not valid and was skipped.',
+				'Channel 4 is not valid and was skipped.',
+				'Channel 5 is not valid and was skipped.',
+			),
+			$json( '{"first":{"id":"keyed","type":"email"},"second":{"id":"keyed","type":"email"},"third":{"id":"x"},"fourth":{"id":"y","type":5},"fifth":{"id":7,"type":"email"}}' ),
+			'A list keyed by name is counted from 1.'
+		);
+		$this->assertTrue( sc_wpun_channels()->is_code_defined( 'keyed' ) );
+		$this->assertFalse( sc_wpun_channels()->is_code_defined( 'y' ) );
+		$this->assertFalse( sc_wpun_channels()->is_code_defined( '7' ) );
+	}
+
+	/**
+	 * Entries from the filter are numbered from 1 in the problems, too.
+	 */
+	public function test_problems_with_channels_from_the_filter_say_where() {
+		add_filter(
+			'sc_wpun_channels',
+			static fn() => array(
+				'a' => array(
+					'id'   => 'twice',
+					'type' => 'email',
+				),
+				'b' => array(
+					'id'   => 'twice',
+					'type' => 'email',
+				),
+				'c' => 'nonsense',
+			)
+		);
+		sc_wpun()->config()->flush();
+		sc_wpun_channels()->all();
+
+		$this->assertSame(
+			array(
+				'Channel 2 repeats the id of an earlier channel and was skipped.',
+				'Channel 3 is not valid and was skipped.',
+			),
+			$this->messages_for( 'sc_wpun_channels' )
+		);
+	}
+
+	/**
+	 * A setting of an instance whose channel cannot list its fields is not taken for a supplied one when its name is not a valid field name.
+	 */
+	public function test_a_setting_with_an_invalid_name_is_saved_when_the_fields_throw() {
+		$channel = new Test_Throwing_Fields_Channel( 'boom_names' );
+		sc_wpun()->channels()->register( $channel );
+		sc_wpun_channels()->save( new Channel_Instance( 'names', 'boom_names', 'Names', true, array( 'bad__name' => 'old' ) ) );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_NAMES__BAD__NAME' => 'supplied' ) );
+		$channel->explode = true;
+		set_error_handler( static fn() => true, E_USER_NOTICE ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- The notice for the unreadable fields is not the point.
+
+		try {
+			sc_wpun_channels()->save( new Channel_Instance( 'names', 'boom_names', 'Names', true, array( 'bad__name' => 'new' ) ) );
+		} finally {
+			restore_error_handler();
+			sc_wpun()->channels()->unregister( 'boom_names' );
+		}
+
+		$this->assertSame( 'new', sc_wpun_channels()->stored_all()['names']->get_setting( 'bad__name' ) );
+	}
+
+	/**
+	 * An empty or blank JSON is no list and no problem, and nothing defined in code is no problem either.
+	 */
+	public function test_no_json_is_no_problem() {
+		foreach ( array( null, '', "  \n\t " ) as $text ) {
+			remove_all_filters( 'sc_wpun_channels_json' );
+			add_filter( 'sc_wpun_channels_json', static fn() => $text );
+			sc_wpun()->config()->flush();
+
+			sc_wpun_channels()->all();
+
+			$this->assertSame( array(), sc_wpun()->config()->problems(), var_export( $text, true ) );
+		}
+	}
+
+	/**
+	 * A setting kept from before the save is still never overwritten from outside when the channel's fields cannot be read.
+	 */
+	public function test_a_stored_setting_that_the_save_leaves_out_is_kept_when_the_fields_throw() {
+		$channel = new Test_Throwing_Fields_Channel( 'boom_kept' );
+		sc_wpun()->channels()->register( $channel );
+		sc_wpun_channels()->save( new Channel_Instance( 'kept', 'boom_kept', 'Kept', true, array( 'old_only' => 'stored' ) ) );
+		$this->add_source( array( 'SC_WPUN_CHANNEL_KEPT__OLD_ONLY' => 'supplied' ) );
+		$channel->explode = true;
+		set_error_handler( static fn() => true, E_USER_NOTICE ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- The notice for the unreadable fields is not the point.
+
+		try {
+			sc_wpun_channels()->save( new Channel_Instance( 'kept', 'boom_kept', 'Kept', true, array( 'new' => 'x' ) ) );
+		} finally {
+			restore_error_handler();
+			sc_wpun()->channels()->unregister( 'boom_kept' );
+		}
+
+		$settings = sc_wpun_channels()->stored_all()['kept']->get_settings();
+		$this->assertSame( 'stored', $settings['old_only'], 'What was stored stays, as it is not supplied for the save.' );
+		$this->assertSame( 'x', $settings['new'] );
+	}
 }

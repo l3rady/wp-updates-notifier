@@ -42,7 +42,13 @@
             // Needs a request in which WordPress has not loaded its plugin functions, as in WP-Cron.
             "require_once ABSPATH \\. 'wp-admin/includes/plugin\\.php';.*",
             "if \\( ! function_exists\\( 'get_plugin_data' \\) \\) \\{",
-            "if \\( ! function_exists\\( 'get_plugins' \\) \\) \\{"
+            "if \\( ! function_exists\\( 'get_plugins' \\) \\) \\{",
+            // The same for the update functions: WordPress has loaded them in this suite, and loads them in WP-Cron only when asked.
+            "require_once ABSPATH \\. 'wp-admin/includes/update\\.php';",
+            "if \\( ! function_exists\\( 'wp_is_auto_update_enabled_for_type' \\) \\) \\{",
+            // The same for the update classes: this process has loaded them before the policy is asked, and WP-Cron has not.
+            "require_once ABSPATH \\. 'wp-admin/includes/class-(wp-upgrader|wp-automatic-updater|core-upgrader)\\.php';",
+            "if \\( ! class_exists\\( '(WP_Upgrader|WP_Automatic_Updater|Core_Upgrader)', false \\) \\) \\{"
         ],
 
         // Mutants that change nothing anyone can observe. Each is ignored by the text of its line, with the reason.
@@ -92,7 +98,24 @@
                 ".*\\(string\\) \\$mute->get_until\\(\\).*",
                 // The key is an integer when it is a number, and the string parameter takes a number as text.
                 ".*\\$waiting\\[ \\(string\\) \\$file \\] = .*",
-                ".*'sc-wpun-snooze', 'seconds', \\(string\\) \\$seconds.*"
+                ".*'sc-wpun-snooze', 'seconds', \\(string\\) \\$seconds.*",
+                // Config_Value takes the source as text, and a value that is not null always has one.
+                ".*new Config_Value\\( \\$final, \\(string\\) \\$source, \\$key \\);.*",
+                // The plugin does not declare strict types, so a parameter or a return of type string takes a number as text.
+                ".*\\$type = \\(string\\) \\$type;.*",
+                ".*\\$other = \\(string\\) \\$other;.*",
+                ".*controlling_value\\( \\(string\\) \\$other, .*",
+                ".*\\(string\\) \\( \\$field\\['name'\\] \\?\\? '' \\).*",
+                ".*\\? \\(string\\) \\$value : null;.*",
+                ".*\\$fields\\[\\] = \\(string\\) \\$name;.*",
+                ".*hydrate\\( \\(string\\) \\$id, \\$entry \\);.*",
+                ".*channel_field\\( \\$id, \\(string\\) \\$name \\) \\).*",
+                "\\s*\\(string\\) \\$entry\\['type'\\],",
+                ".*\\? \\(string\\) \\$entry\\['label'\\] : \\$label_fallback,.*",
+                ".*\\(string\\) array_pop\\( \\$parts \\).*",
+                // preg_replace() returns null only on a PCRE error, which a pattern without the u flag cannot cause.
+                ".*trim\\( \\(string\\) preg_replace\\( '/\\[\\\\x00-.*",
+                ".*createFromFormat\\( '!' \\. \\$format, \\(string\\) preg_replace.*"
             ]
         },
         "FalseValue": {
@@ -114,7 +137,8 @@
             "ignoreSourceCodeByRegex": [
                 // The value of a boolean field is a boolean already.
                 ".*\\$settings\\['hide_updates'\\] = \\(bool\\) \\$hide->get_value\\(\\).*",
-                ".*\\$schema\\['default'\\] : \\(bool\\) \\$value->get_value\\(\\).*"
+                ".*\\$schema\\['default'\\] : \\(bool\\) \\$value->get_value\\(\\).*",
+                ".*\\$enabled = \\(bool\\) \\$switch\\['value'\\]->get_value\\(\\);.*"
             ]
         },
         "IncrementInteger": {
@@ -139,13 +163,19 @@
         },
         "UnwrapArrayUnique": {
             // A parent theme that is also the active one is only listed twice; array_flip() folds it.
-            "ignoreSourceCodeByRegex": ["\\$active_themes\\s+= array_unique\\(.*"]
+            "ignoreSourceCodeByRegex": [
+                "\\$active_themes\\s+= array_unique\\(.*",
+                // The misconfigured keys are all different.
+                "\\s*array_values\\( array_unique\\( \\$bad \\) \\),"
+            ]
         },
         "TrueValue": {
             "ignoreSourceCodeByRegex": [
                 // isset() is true for false as well as for true.
                 ".*self::\\$reported\\[ \\$constraint \\] = true.*",
                 ".*\\$chosen\\[ \\$item \\] = true;.*",
+                ".*self::\\$warned\\[ \\$key \\] = true;.*",
+                ".*\\$seen\\[ \\$instance->get_id\\(\\) \\] = true;.*",
                 // array_diff_key() reads the keys of the muted items, not the values.
                 ".*\\$muted\\[ \\(string\\) \\$row\\['type'\\] \\]\\[ \\(string\\) \\$row\\['key'\\] \\] = true;.*"
             ]
@@ -156,6 +186,8 @@
                 ".*\\$count >= \\(int\\) \\$field\\['min'\\].*",
                 // min() of halves: a float with no seconds fraction is compared the same as the integer.
                 ".*\\$tolerance = \\(int\\) min\\(.*",
+                // The seconds are returned as a whole number, which PHP makes of a string of digits.
+                ".*\\$seconds = strlen\\( \\$value \\) > 9 \\? 999999999 : \\(int\\) \\$value;.*",
                 // PHP does the arithmetic on a numeric string just the same.
                 ".*\\$(major|minor) = \\(int\\) \\$match\\[[12]\\].*",
                 // A numeric string is the same array key as the integer, and adds the same.
@@ -177,6 +209,8 @@
                 "WPUN\\Update_Checker::active_plugins"
             ],
             "ignoreSourceCodeByRegex": [
+                // The misconfigured keys are all different, and are listed from 0.
+                "\\s*array_values\\( array_unique\\( \\$bad \\) \\),",
                 "\\$items = array_values\\( array_filter\\( \\$items, array\\( \\$this, 'should_notify' \\) \\) \\);"
             ]
         },
@@ -204,7 +238,15 @@
         },
         "UnwrapArrayMap": {
             // Plugin files and theme folders are never numbers, so strval changes no key.
-            "ignoreSourceCodeByRegex": ["\\$checked\\['(plugin|theme)'\\] = array_map\\( 'strval', array_keys\\( \\$pending \\) \\);"]
+            "ignoreSourceCodeByRegex": [
+                "\\$checked\\['(plugin|theme)'\\] = array_map\\( 'strval', array_keys\\( \\$pending \\) \\);",
+                // The closure that follows takes a number as text.
+                "\\s*array_map\\( 'strval', \\$fallback \\),"
+            ]
+        },
+        "CastArray": {
+            // The condition of a field was checked to be an array before it was listed.
+            "ignoreSourceCodeByRegex": [".*controlling_value\\( \\(string\\) \\$other, \\(array\\) \\$fields\\[ \\$other \\], .*"]
         },
         "ArrayItemRemoval": {
             "ignoreSourceCodeByRegex": [
@@ -279,7 +321,9 @@
                 "\\$upper = '0\\.' \\. .*",
                 "\\$upper = \\$count < 3 .*",
                 // The closing > of the sender, which the mailer adds when it is missing.
-                "\\$headers\\[\\] = 'From: '.*"
+                "\\$headers\\[\\] = 'From: '.*",
+                // A developer notice is told once for each key, and the key with its parts swapped is as unique as the key.
+                "\\s*'(malformed|unknown|group|applies_when|boolean-display|enum-display):' \\. \\$(type|shown|name|id),"
             ]
         },
         "ConcatOperandRemoval": {
@@ -292,7 +336,9 @@
                 // Only the closing > of the sender, which the mailer adds when it is missing.
                 "\\$headers\\[\\] = 'From: '.*",
                 // None of the five settings is required, so there is no marker to add.
-                "\\$title = \\( isset.*"
+                "\\$title = \\( isset.*",
+                // The ! only clears the fields the format does not read, and every format reads them all but the microseconds.
+                ".*createFromFormat\\( '!' \\. \\$format, .*"
             ]
         }
     },

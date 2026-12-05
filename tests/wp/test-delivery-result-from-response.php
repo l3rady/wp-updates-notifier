@@ -86,6 +86,9 @@ class Test_Delivery_Result_From_Response extends WPUN_Test_Case {
 
 		$result = Delivery_Result::from_response( new WP_Error( 404, 'message' ) );
 		$this->assertSame( array( 'error_code' => '404' ), $result->get_context() );
+
+		$result = Delivery_Result::from_response( new WP_Error( 'Http_Request_FAILED', 'message' ) );
+		$this->assertSame( array( 'error_code' => 'Http_Request_FAILED' ), $result->get_context(), 'Capital letters are letters.' );
 	}
 
 	/**
@@ -114,7 +117,7 @@ class Test_Delivery_Result_From_Response extends WPUN_Test_Case {
 	 * Other statuses are bad_status with the status.
 	 */
 	public function test_3xx_4xx_and_5xx_are_bad_status() {
-		foreach ( array( 301, 404, 500 ) as $code ) {
+		foreach ( array( 300, 301, 404, 500 ) as $code ) {
 			$result = Delivery_Result::from_response( $this->response( $code ) );
 
 			$this->assertFalse( $result->is_success(), (string) $code );
@@ -146,5 +149,25 @@ class Test_Delivery_Result_From_Response extends WPUN_Test_Case {
 		$this->assertSame( 'rate_limited', $result->get_code() );
 		$this->assertNull( $result->get_retry_after() );
 		$this->assertSame( 'The service is limiting requests (HTTP 429).', $result->get_message() );
+	}
+
+	/**
+	 * A status that arrives as text counts as the number it is, and a response without one is status 0.
+	 */
+	public function test_the_status_is_read_as_a_number() {
+		$limited             = $this->response( 429, array( 'retry-after' => '60' ) );
+		$limited['response'] = array( 'code' => '429' );
+		$result              = Delivery_Result::from_response( $limited );
+		$this->assertSame( 'rate_limited', $result->get_code() );
+		$this->assertSame( 429, $result->get_status() );
+
+		$accepted             = $this->response( 200 );
+		$accepted['response'] = array( 'code' => '200' );
+		$this->assertTrue( Delivery_Result::from_response( $accepted )->is_success() );
+
+		$result = Delivery_Result::from_response( array( 'headers' => array() ) );
+		$this->assertSame( 'bad_status', $result->get_code() );
+		$this->assertSame( 0, $result->get_status() );
+		$this->assertSame( 'The service answered with HTTP 0.', $result->get_message() );
 	}
 }

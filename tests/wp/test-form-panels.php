@@ -854,4 +854,18 @@ class Test_Form_Panels extends WPUN_Test_Case {
 		$this->assertSame( 1, $xpath->query( '//details[contains(@class,"sc-wpun-form-panel-details")]/summary[normalize-space()="Preview"]' )->length );
 		$this->assertSame( 1, $xpath->query( '//details//dl[@class="sc-wpun-preview"]' )->length );
 	}
+
+	/**
+	 * The deliverability panel is two paragraphs, each link says its text and that it opens in a new tab.
+	 */
+	public function test_the_deliverability_panel_has_its_text_and_links() {
+		$panels = ( new Email_Channel() )->get_form_panels_filtered( new Channel_Instance( 'email', 'email', 'Email', true ) );
+		$panel  = $panels['deliverability'];
+
+		$this->assertSame( 'Make sure update emails arrive', $panel['label'] );
+		$this->assertSame( 1, preg_match( '#^<p>.*</p><p><a [^>]*>Read how<span class="screen-reader-text"> \(opens in a new tab\)</span></a></p>$#s', $panel['content'] ), $panel['content'] );
+		foreach ( array( 'FluentSMTP' => 'fluent-smtp', 'WP Mail SMTP' => 'wp-mail-smtp', 'Post SMTP' => 'post-smtp' ) as $text => $slug ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			$this->assertStringContainsString( '<a href="https://wordpress.org/plugins/' . $slug . '/" target="_blank" rel="noopener noreferrer">' . $text . '<span class="screen-reader-text">', $panel['content'] );
+		}
+	}
 }

@@ -365,8 +365,9 @@ class Test_Retry_After extends WPUN_Test_Case {
 		$this->assertSame( 120, $this->wait( '120' ) );
 		$this->assertSame( 30, $this->wait( ' 30 ' ) );
 		$this->assertNull( $this->wait( '0' ) );
-		$this->assertGreaterThan( 604800, $this->wait( '99999999999999999999999' ), 'No overflow.' );
-		$this->assertIsInt( $this->wait( '99999999999999999999999' ) );
+		$this->assertSame( 999999999, $this->wait( '99999999999999999999999' ), 'No overflow.' );
+		$this->assertSame( 999999999, $this->wait( '1000000000' ), 'Ten digits are already beyond any cap.' );
+		$this->assertSame( 123456789, $this->wait( '123456789' ), 'Nine digits are read as they are.' );
 	}
 
 	/**
@@ -379,6 +380,10 @@ class Test_Retry_After extends WPUN_Test_Case {
 		$this->assertNull( Delivery_Result::retry_after_from_response( $this->response( array() ) ) );
 		$this->assertNull( Delivery_Result::retry_after_from_response( new WP_Error( 'x', 'y' ) ) );
 		$this->assertNull( Delivery_Result::retry_after_from_response( null ) );
+		$this->assertNull(
+			Delivery_Result::retry_after_from_response( new ArrayObject( $this->response( array( 'retry-after' => '60' ) ) ) ),
+			'Only an array is a response.'
+		);
 	}
 
 	/**
@@ -437,6 +442,7 @@ class Test_Retry_After extends WPUN_Test_Case {
 	public function test_the_helper_ignores_a_past_date() {
 		$this->assertNull( $this->wait( gmdate( 'D, d M Y H:i:s \G\M\T', time() - 3600 ) ) );
 		$this->assertNull( $this->wait( 'Sun, 06 Nov 1994 08:49:37 GMT' ) );
+		$this->assertNull( $this->wait( gmdate( 'D, d M Y H:i:s \G\M\T' ) ), 'Now is no wait.' );
 	}
 
 	/**

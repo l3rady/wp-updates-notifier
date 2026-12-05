@@ -308,6 +308,51 @@ class Test_Instance_Data extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A clear() by a forged id cannot delete a value of the instance whose name it spells.
+	 */
+	public function test_a_forged_id_cannot_clear_a_value() {
+		sc_wpun_channels()->save( new Channel_Instance( 'foo', 'email', 'Foo', true ) );
+		$this->assertTrue( sc_wpun_instance_data( 'foo' )->set( 'bar', 'kept' ) );
+
+		sc_wpun_instance_data( 'foo__bar' )->clear();
+
+		$this->assertSame( 'kept', sc_wpun_instance_data( 'foo' )->get( 'bar' ) );
+		$this->assertSame( array( 'bar' ), sc_wpun_instance_data( 'foo' )->keys() );
+	}
+
+	/**
+	 * The index is a plain list after a delete, and is read back without damaged entries or repeats.
+	 */
+	public function test_the_index_is_kept_as_a_clean_list() {
+		$data = sc_wpun_instance_data( 'one' );
+		$data->set( 'a', 1 );
+		$data->set( 'b', 2 );
+		$data->set( 'c', 3 );
+
+		$data->delete( 'a' );
+		$this->assertSame( array( 'b', 'c' ), sc_wpun()->network_context()->get_option( 'sc_wpun_data_one' ), 'No gap in the stored list.' );
+
+		sc_wpun()->network_context()->update_option( 'sc_wpun_data_one', array( 'b', 5, 'Bad', 'b', array( 'x' ), 'c', 'c' ), false );
+		$this->assertSame( array( 'b', 'c' ), $data->keys(), 'Only valid keys, once each, in order.' );
+	}
+
+	/**
+	 * An id of the longest length is used as it is, and a longer one is hashed.
+	 */
+	public function test_the_longest_id_is_not_hashed() {
+		$id = str_repeat( 'a', \WPUN\Instance_Data::MAX_ID_LENGTH );
+		sc_wpun_channels()->save( new Channel_Instance( $id, 'email', 'Long', true ) );
+		$this->assertTrue( sc_wpun_instance_data( $id )->set( 'k', 'x' ) );
+		$this->assertSame( array( 'sc_wpun_data_' . $id, 'sc_wpun_data_' . $id . '__k' ), $this->sorted( $this->option_names() ) );
+
+		$longer = str_repeat( 'b', \WPUN\Instance_Data::MAX_ID_LENGTH + 1 );
+		sc_wpun_channels()->save( new Channel_Instance( $longer, 'email', 'Longer', true ) );
+		$this->assertTrue( sc_wpun_instance_data( $longer )->set( 'k', 'x' ) );
+		$this->assertNotContains( 'sc_wpun_data_' . $longer, $this->option_names( 'sc_wpun_data_bbb' ) );
+		$this->assertContains( 'sc_wpun_data_' . md5( $longer ), $this->option_names() );
+	}
+
+	/**
 	 * Names sorted, for comparison.
 	 *
 	 * @param string[] $names Names.

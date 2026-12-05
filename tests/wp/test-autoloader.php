@@ -41,6 +41,15 @@ class Test_Autoloader extends WPUN_Test_Case {
 		$this->assertNull( Autoloader::path_for( 'Foo\Bar' ) );
 		$this->assertNull( Autoloader::path_for( 'WPUNX\Settings' ) );
 		$this->assertNull( Autoloader::path_for( 'Settings' ) );
+		$this->assertNull( Autoloader::path_for( 'ABCD\\Settings' ), 'Five characters of another namespace are not ours, whatever follows.' );
+	}
+
+	/**
+	 * A name with a backslash in front is the same class.
+	 */
+	public function test_a_leading_backslash_is_ignored() {
+		$this->assertSame( Autoloader::path_for( 'WPUN\Settings' ), Autoloader::path_for( '\\WPUN\Settings' ) );
+		$this->assertNotNull( Autoloader::path_for( '\\WPUN\Settings' ) );
 	}
 
 	/**
@@ -54,6 +63,10 @@ class Test_Autoloader extends WPUN_Test_Case {
 		$this->assertNull( Autoloader::path_for( 'WPUN\\Admin/../Settings' ) );
 		$this->assertNull( Autoloader::path_for( 'WPUN\\Admin\\' ) );
 		$this->assertNull( Autoloader::path_for( 'WPUN\\Set.tings' ) );
+		// The whole of each part is checked, from its first character to its last.
+		$this->assertNull( Autoloader::path_for( 'WPUN\\Admin/..\\Settings' ), 'A bad end.' );
+		$this->assertNull( Autoloader::path_for( 'WPUN\\Admin/../Admin\\Settings_Page' ), 'A bad start.' );
+		$this->assertNull( Autoloader::path_for( 'WPUN\\Admin\\Settings_Page/' ) );
 	}
 
 	/**

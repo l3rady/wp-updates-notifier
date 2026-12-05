@@ -12,6 +12,7 @@
 
 use WPUN\Channel_Instance;
 use WPUN\Config_Context;
+use WPUN\Config_Report;
 use WPUN\Config_Value;
 use WPUN\Constant_Source;
 use WPUN\Env_Source;
@@ -530,6 +531,14 @@ class Test_Config extends WPUN_Test_Case {
 		$value = new Config_Value( self::SECRET, 'constant X', 'X' );
 
 		$this->assertSame( self::SECRET, $value->get_value() );
+		$this->assertSame(
+			array(
+				'key'    => 'X',
+				'source' => 'constant X',
+			),
+			$value->__debugInfo()
+		);
+		$this->assertSame( $value->__debugInfo(), $value->__serialize() );
 		$this->assertFalse( method_exists( $value, '__toString' ) );
 		$this->assertStringNotContainsString( self::SECRET, print_r( $value, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r
 		$this->assertStringNotContainsString( self::SECRET, serialize( $value ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
@@ -555,6 +564,14 @@ class Test_Config extends WPUN_Test_Case {
 		$this->assertSame( $ok, $cast['ok'] );
 		if ( $ok ) {
 			$this->assertSame( $value, $cast['value'] );
+		} else {
+			$this->assertSame(
+				array(
+					'ok'    => false,
+					'value' => null,
+				),
+				$cast
+			);
 		}
 	}
 
@@ -610,6 +627,9 @@ class Test_Config extends WPUN_Test_Case {
 			'secret'        => array( 'abc', array( 'type' => 'secret' ), true, 'abc' ),
 			'array'         => array( array( 'x' ), array( 'type' => 'text' ), false ),
 			'bool for text' => array( true, array( 'type' => 'url' ), false ),
+			'no type'       => array( 42, array(), true, '42' ),
+			'odd type'      => array( 42, array( 'type' => 5 ), true, '42' ),
+			'no type array' => array( array( 'x' ), array(), false ),
 		);
 	}
 
@@ -629,5 +649,173 @@ class Test_Config extends WPUN_Test_Case {
 			}
 		}
 		$this->assertSame( 'a__b', ( new Channel_Instance( 'ok', 'a__b', 'L', true ) )->get_type(), 'Types keep their rule.' );
+	}
+
+	/**
+	 * A problem is told once for the same key, source and message, and again when any of them differs.
+	 */
+	public function test_a_problem_is_one_per_key_source_and_message() {
+		$config = sc_wpun()->config();
+		$config->flush();
+
+		$config->report_problem( 'AB', 'C', 'm' );
+		$config->report_problem( 'AB', 'C', 'm' );
+		$this->assertCount( 1, $config->problems(), 'Told twice, listed once.' );
+
+		$config->report_problem( 'A', 'BC', 'm' );
+		$this->assertCount( 2, $config->problems(), 'The key and the source are two parts.' );
+
+		$config->report_problem( 'AB', 'CD', 'E' );
+		$config->report_problem( 'AB', 'C', 'DE' );
+		$this->assertCount( 4, $config->problems(), 'The source and the message are two parts.' );
+
+		$config->report_problem( 'K', 'one', 'same' );
+		$config->report_problem( 'K', 'two', 'same' );
+		$this->assertCount( 6, $config->problems(), 'Two sources of one key with one message are two problems.' );
+		$config->flush();
+		$config->report_problem( 'AB', 'C', 'DE' );
+		$this->assertSame(
+			array(
+				'key'     => 'AB',
+				'source'  => 'C',
+				'message' => 'DE',
+			),
+			$config->problems()[0]
+		);
+	}
+
+	/**
+	 * With no SC_WPUN_LOAD_FROM_ENV in the environment there is nothing to report, and the variables are not read.
+	 */
+	public function test_an_unset_environment_switch_is_not_a_problem() {
+		putenv( 'SC_WPUN_LOAD_FROM_ENV' );
+		putenv( 'SC_WPUN_SETTING_FREQUENCY=weekly' );
+		$this->save_settings( array( 'frequency' => 'daily' ) );
+		sc_wpun()->config()->flush();
+
+		$this->assertSame( 'daily', sc_wpun()->settings()->get()['frequency'] );
+		$this->assertSame( array(), sc_wpun()->config()->problems() );
+	}
+
+	/**
+	 * A report built for a context reads its Site Health link from it, and finds the problems of the settings on its own.
+	 */
+	public function test_the_report_uses_its_network_context_and_resolves_the_settings() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * A settings address of its own.
+			 *
+			 * @param string $tab Tab.
+			 * @return string
+			 */
+			public function settings_url( string $tab = '' ): string {
+				return 'https://given.example/settings-here';
+			}
+		};
+		$this->add_source( array( 'SC_WPUN_SETTING_FREQUENCY' => self::SECRET ) );
+		$report = new Config_Report( sc_wpun()->config(), sc_wpun()->settings(), sc_wpun()->channel_store(), sc_wpun()->settings_groups(), $context );
+
+		$problems = $report->problems();
+
+		$this->assertSame( array( 'SC_WPUN_SETTING_FREQUENCY' ), wp_list_pluck( $problems, 'key' ), 'The settings are resolved by asking.' );
+		$result = $report->site_health_result();
+		$this->assertStringContainsString( 'https://given.example/settings-here', $result['actions'] );
+	}
+
+	/**
+	 * The Site Health description is the sentence, then one list item for each problem with its key, source and message in order.
+	 */
+	public function test_the_site_health_description_lists_each_problem() {
+		$this->add_source( array( 'SC_WPUN_SETTING_FREQUENCY' => self::SECRET ) );
+
+		$tests       = apply_filters( 'site_status_tests', array( 'direct' => array() ) );
+		$description = call_user_func( $tests['direct']['sc_wpun_config']['test'] )['description'];
+
+		$this->assertSame( 1, preg_match( '#^<p>Some values supplied[^<]*</p><ul><li><code>SC_WPUN_SETTING_FREQUENCY</code> \(Test vault\): The value is not valid for this setting, so the saved one is used\.</li></ul>$#', $description ), $description );
+	}
+
+	/**
+	 * A report of its own, over the plugin's parts.
+	 *
+	 * @return Config_Report
+	 */
+	private function fresh_report() {
+		return new Config_Report( sc_wpun()->config(), sc_wpun()->settings(), sc_wpun()->channel_store(), sc_wpun()->settings_groups() );
+	}
+
+	/**
+	 * Asking for the problems resolves what only a later screen would: the About switch and the values of the channels.
+	 */
+	public function test_the_report_resolves_the_about_switch_and_the_channels() {
+		$this->add_source( array( 'SC_WPUN_SETTING_SHOW_ABOUT' => 'maybe' ) );
+		$this->assertSame( array( 'SC_WPUN_SETTING_SHOW_ABOUT' ), wp_list_pluck( $this->fresh_report()->problems(), 'key' ) );
+
+		sc_wpun()->config()->flush();
+		$this->add_source( array( 'SC_WPUN_CHANNEL_EMAIL__TO' => 'not an address ' . self::SECRET ) );
+		$this->assertContains( 'SC_WPUN_CHANNEL_EMAIL__TO', wp_list_pluck( $this->fresh_report()->problems(), 'key' ) );
+	}
+
+	/**
+	 * The Site Health test is named by the report.
+	 */
+	public function test_the_site_health_test_has_the_title_of_the_report() {
+		$this->add_source( array( 'SC_WPUN_SETTING_FREQUENCY' => self::SECRET ) );
+
+		$tests = $this->fresh_report()->add_site_health_test( array( 'direct' => array() ) );
+
+		$this->assertSame( 'WP Updates Notifier cannot use some configuration values', $tests['direct']['sc_wpun_config']['label'] );
+	}
+
+	/**
+	 * A value is looked up once, and the answer is the same object until the cache is flushed.
+	 */
+	public function test_values_are_cached_until_flushed() {
+		$source  = $this->add_source( array( 'SC_WPUN_SETTING_FREQUENCY' => 'weekly' ) );
+		$config  = sc_wpun()->config();
+		$context = Config_Context::setting( 'frequency' );
+		$field   = array(
+			'type'    => 'select',
+			'options' => array(
+				'weekly' => 'Weekly',
+				'daily'  => 'Daily',
+			),
+		);
+
+		$first = $config->resolve( $context );
+		$this->assertSame( $first, $config->resolve( $context ) );
+		$this->assertSame( 1, $source->calls );
+
+		$typed = $config->resolve_typed( $context, $field );
+		$this->assertSame( $typed, $config->resolve_typed( $context, $field ), 'The cast value is kept too.' );
+		$this->assertNotSame( $first, $typed );
+
+		$other = $config->resolve( Config_Context::setting( 'notify_plugins' ) );
+		$this->assertNull( $other );
+		$this->assertSame( 2, $source->calls, 'Another setting is another lookup.' );
+
+		$before = $config->generation();
+		$config->flush();
+		$this->assertSame( $before + 1, $config->generation() );
+		$this->assertNotSame( $first, $config->resolve( $context ) );
+	}
+
+	/**
+	 * The list of sources is built once, however many values are asked for.
+	 */
+	public function test_the_sources_are_listed_once() {
+		$listed = 0;
+		add_filter(
+			'sc_wpun_config_sources',
+			static function ( $sources ) use ( &$listed ) {
+				++$listed;
+				return $sources;
+			}
+		);
+		sc_wpun()->config()->flush();
+
+		sc_wpun()->config()->resolve( Config_Context::setting( 'frequency' ) );
+		sc_wpun()->config()->resolve( Config_Context::setting( 'notify_plugins' ) );
+
+		$this->assertSame( 1, $listed );
 	}
 }

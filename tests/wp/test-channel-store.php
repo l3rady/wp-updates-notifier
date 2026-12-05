@@ -244,4 +244,72 @@ class Test_Channel_Store extends WPUN_Test_Case {
 		$this->assertSame( array( 'types' => array( 'core' ) ), $copy->get_routing() );
 		$this->assertSame( 'Label', $original->get_label() );
 	}
+
+	/**
+	 * The store reads and writes the instances through the network context it was given.
+	 */
+	public function test_the_store_uses_the_given_network_context() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * What was written: option name => value.
+			 *
+			 * @var array
+			 */
+			public $written = array();
+
+			/**
+			 * The stored instances, as this context holds them.
+			 *
+			 * @param string $name Option name.
+			 * @return mixed
+			 */
+			public function read( string $name ) {
+				return 'sc_wpun_channels' === $name ? array( 'given' => array( 'type' => 'test' ) ) : null;
+			}
+
+			/**
+			 * Record the write.
+			 *
+			 * @param string    $name     Option name.
+			 * @param mixed     $value    Value.
+			 * @param bool|null $autoload Autoload.
+			 * @return bool
+			 */
+			public function write( string $name, $value, ?bool $autoload = null ): bool {
+				$this->written[ $name ] = $value;
+				return true;
+			}
+		};
+		$store   = new Channel_Store( sc_wpun()->config(), sc_wpun()->channels(), $context );
+
+		$this->assertSame( array( 'given' ), array_keys( $store->all() ) );
+
+		$store->save( $this->instance( 'one' ) );
+		$this->assertSame( array( 'given', 'one' ), array_keys( $context->written['sc_wpun_channels'] ) );
+		$this->assertSame( array(), sc_wpun()->network_context()->get_option( 'sc_wpun_channels', array() ), 'The site was not written.' );
+	}
+
+	/**
+	 * The instances defined in code are worked out once for as long as the configuration is the same.
+	 */
+	public function test_the_instances_defined_in_code_are_built_once() {
+		$built = 0;
+		add_filter(
+			'sc_wpun_channels',
+			static function ( $channels ) use ( &$built ) {
+				++$built;
+				return $channels;
+			}
+		);
+		sc_wpun()->config()->flush();
+
+		sc_wpun_channels()->all();
+		sc_wpun_channels()->all();
+		sc_wpun_channels()->get( 'one' );
+		$this->assertSame( 1, $built );
+
+		sc_wpun()->config()->flush();
+		sc_wpun_channels()->all();
+		$this->assertSame( 2, $built, 'Again after the configuration changed.' );
+	}
 }

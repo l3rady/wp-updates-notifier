@@ -254,6 +254,7 @@ class Test_Hooks extends WPUN_Test_Case {
 				$types['Bad Key']  = 'x';
 				$types[7]          = 'seven';
 				$types['no_label'] = 5;
+				$types["tail\n"]   = 'Text with a line break after the name';
 				return $types;
 			}
 		);
