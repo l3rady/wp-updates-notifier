@@ -24,7 +24,8 @@
         "summaryJson": "/infection/summary.json"
     },
     // Seconds a mutant may take. The default of 10 is too short for a WordPress test process under load, and a mutant
-    // that only timed out counts as killed, so a short limit hides survivors.
+    // that only timed out counts as killed, so a short limit hides survivors. docker/infection-phpunit.sh kills PHPUnit
+    // at 115 seconds, a little before this, so a process that loops for ever does not hold its database tables.
     "timeout": 120,
     "mutators": {
         "@default": true,
