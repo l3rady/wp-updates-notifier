@@ -1309,4 +1309,154 @@ class Test_Field_Types extends WPUN_Test_Case {
 
 		$this->assertSame( 'The choice for "pick" is not valid.', $error->get_error_message() );
 	}
+
+	// The exact markup of the controls (#640).
+
+	/**
+	 * A list of choices in a select: the hidden input, the attributes in order, every option closed.
+	 */
+	public function test_the_multiple_select_markup() {
+		$field = array(
+			'type'     => 'enum',
+			'display'  => 'select',
+			'multiple' => true,
+			'required' => true,
+			'options'  => array(
+				'a' => 'A',
+				'b' => 'B',
+			),
+		);
+
+		$this->assertSame(
+			'<input type="hidden" name="opt[x]" value="" disabled="disabled" />'
+			. '<select id="opt-x" name="opt[x][]" multiple="multiple" disabled="disabled" aria-describedby="desc" aria-invalid="true" aria-required="true">'
+			. '<option value="a">A</option><option value="b" selected="selected">B</option></select>',
+			Field_Renderer::enum( $field, 'opt[x]', 'opt-x', array( 'b' ), true, 'desc', array(), 'Bad' )
+		);
+		$this->assertSame(
+			'<select id="s" name="s"><option value="1">One</option></select>',
+			Field_Renderer::enum(
+				array(
+					'type'    => 'select',
+					'options' => array( 1 => 'One' ),
+				),
+				's',
+				's',
+				''
+			)
+		);
+	}
+
+	/**
+	 * A radio group: the fieldset with its role and describing ids, the legend, and the labels apart by a line break.
+	 */
+	public function test_the_radio_group_markup() {
+		$field = array(
+			'type'     => 'enum',
+			'display'  => 'radio',
+			'label'    => 'Pick',
+			'required' => true,
+			'options'  => array(
+				'a' => 'Option A',
+				'b' => 'Option B',
+			),
+		);
+
+		$this->assertSame(
+			'<fieldset id="i" role="radiogroup" aria-required="true" aria-describedby="d" aria-invalid="true">'
+			. '<legend class="screen-reader-text"><span>Pick <span class="description">(required)</span></span></legend>'
+			. '<label for="i_0"><input type="radio" id="i_0" name="n" value="a" disabled="disabled" /> Option A</label><br />'
+			. '<label for="i_1"><input type="radio" id="i_1" name="n" value="b" checked="checked" disabled="disabled" /> Option B</label></fieldset>',
+			Field_Renderer::enum( $field, 'n', 'i', 'b', true, 'd', array(), 'E' )
+		);
+	}
+
+	/**
+	 * An error follows the control in a closed paragraph that the control points to.
+	 */
+	public function test_the_error_paragraph_is_closed_and_linked() {
+		$this->assertSame(
+			'<input type="text" class="regular-text" id="i" name="n" value="v" aria-describedby="d i-error" aria-invalid="true" />'
+			. '<p class="sc-wpun-field-error" id="i-error"><strong>Error:</strong> Bad</p>',
+			Field_Renderer::field( array( 'type' => 'text' ), 'n', 'i', 'v', false, 'd', array(), 'Bad' )
+		);
+	}
+
+	/**
+	 * The controls are enabled unless they are asked to be disabled, and keep their attributes in order.
+	 */
+	public function test_the_controls_markup_in_order() {
+		$this->assertSame( '<input type="text" class="regular-text" id="i" name="n" value="v" />', Field_Renderer::email_list( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="number" class="small-text" id="i" name="n" value="3" />', Field_Renderer::number( array(), 'n', 'i', 3 ) );
+		$this->assertSame( '<textarea class="large-text" rows="5" id="i" name="n">v</textarea>', Field_Renderer::textarea( array(), 'n', 'i', 'v' ) );
+		$this->assertSame( '<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" />', Field_Renderer::secret( array(), 'n', 'i', '' ) );
+
+		$this->assertSame(
+			'<input type="number" class="small-text" id="i" name="n" value="3" min="1" max="10" disabled="disabled" aria-required="true" aria-describedby="d" aria-invalid="true" />',
+			Field_Renderer::number(
+				array(
+					'min'      => 1,
+					'max'      => 10,
+					'required' => true,
+				),
+				'n',
+				'i',
+				3,
+				true,
+				'd',
+				'Bad'
+			)
+		);
+		$this->assertSame(
+			'<textarea class="large-text" rows="5" id="i" name="n" disabled="disabled" aria-describedby="d">a &amp; b</textarea>',
+			Field_Renderer::textarea( array(), 'n', 'i', 'a & b', true, 'd' )
+		);
+		$this->assertSame(
+			'<textarea class="large-text" rows="5" autocomplete="off" spellcheck="false" id="i" name="n" disabled="disabled" aria-describedby="d"></textarea>',
+			Field_Renderer::textarea( array( 'secret' => true ), 'n', 'i', 'saved', true, 'd' )
+		);
+	}
+
+	/**
+	 * A secret that is saved says so, and names the box that clears it; one that is not saved, or false, says nothing.
+	 */
+	public function test_the_saved_secret_markup() {
+		$field = array(
+			'type'  => 'secret',
+			'label' => 'Token',
+		);
+
+		$this->assertSame(
+			'<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" aria-describedby="i-saved d" />'
+			. '<p class="description" id="i-saved">A value is saved. Leave this empty to keep it, or type a new value to replace it.</p>'
+			. '<label for="i__clear"><input type="checkbox" id="i__clear" name="n__clear" value="1" /> Clear the saved value of Token</label>',
+			Field_Renderer::secret( $field, 'n', 'i', 'saved', false, 'd' )
+		);
+
+		$bare = '<input type="password" class="regular-text" autocomplete="new-password" id="i" name="n" value="" />';
+		$this->assertSame( $bare, Field_Renderer::secret( $field, 'n', 'i', false ) );
+		$this->assertSame( $bare, Field_Renderer::field( $field, 'n', 'i', false ) );
+	}
+
+	/**
+	 * The checkbox of a boolean has its describing and disabled attributes in order, and the label closed.
+	 */
+	public function test_the_boolean_checkbox_markup() {
+		$this->assertSame(
+			'<input type="hidden" name="n" value="0" disabled="disabled" />'
+			. '<label for="i"><input type="checkbox" id="i" name="n" value="1" checked="checked" disabled="disabled" aria-describedby="d" aria-invalid="true" /> Yes please</label>',
+			Field_Renderer::boolean(
+				array(
+					'type'   => 'boolean',
+					'labels' => array( 'on' => 'Yes please' ),
+				),
+				'n',
+				'i',
+				true,
+				true,
+				'd',
+				'Bad'
+			)
+		);
+	}
 }

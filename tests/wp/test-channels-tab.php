@@ -73,16 +73,26 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The tab, as the HTML the screen prints.
+	 *
+	 * @return string
+	 */
+	private function tab_html(): string {
+		$_GET['tab'] = 'channels';
+		sc_wpun()->settings_page()->admin_settings_init();
+		ob_start();
+		sc_wpun()->settings_page()->settings_page();
+
+		return (string) ob_get_clean();
+	}
+
+	/**
 	 * The tab, parsed.
 	 *
 	 * @return DOMXPath
 	 */
 	private function tab(): DOMXPath {
-		$_GET['tab'] = 'channels';
-		sc_wpun()->settings_page()->admin_settings_init();
-		ob_start();
-		sc_wpun()->settings_page()->settings_page();
-		$html = (string) ob_get_clean();
+		$html = $this->tab_html();
 
 		$doc = new DOMDocument();
 		libxml_use_internal_errors( true );
@@ -356,6 +366,76 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 		$this->assertSame( 0, $xpath->query( '//table' )->length );
 		$this->assertSame( 1, $xpath->query( '//p[contains(@class,"sc-wpun-no-channels")]' )->length );
 		$this->assertSame( array( 1, 2 ), array_column( $this->headings( $xpath ), 0 ) );
+	}
+
+	/**
+	 * The empty list says what a channel is, in a paragraph of its own.
+	 */
+	public function test_the_empty_list_text() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_channels' );
+
+		$this->assertStringContainsString( '<p class="sc-wpun-no-channels">No channels are set up yet. A channel is where the update notifications are sent, for example an email address.</p>', $this->tab_html() );
+	}
+
+	/**
+	 * The table has a caption for screen readers, and the add link goes to the picker.
+	 */
+	public function test_the_table_has_a_caption() {
+		$xpath   = $this->tab();
+		$caption = $xpath->query( '//table[contains(@class,"sc-wpun-channels")]/caption[@class="screen-reader-text"]' );
+
+		$this->assertSame( 1, $caption->length );
+		$this->assertSame( 'Channels', $caption->item( 0 )->textContent );
+	}
+
+	/**
+	 * The Delete link goes to the confirmation of its row, and the row actions are closed before the cell is.
+	 */
+	public function test_the_delete_link_and_the_closed_row_actions() {
+		$html  = $this->tab_html();
+		$xpath = $this->tab();
+
+		$link = $xpath->query( '//tr[@data-id="email"]//span[@class="trash"]/a' );
+		$this->assertSame( 'Delete', $link->item( 0 )->textContent );
+		$query = array();
+		wp_parse_str( (string) wp_parse_url( $link->item( 0 )->getAttribute( 'href' ), PHP_URL_QUERY ), $query );
+		$this->assertSame( 'delete', $query['action'] ?? null );
+		$this->assertSame( 'email', $query['id'] ?? null );
+		$this->assertSame( 'channels', $query['tab'] ?? null );
+
+		$this->assertStringContainsString( '</span></div>', $html );
+		$this->assertSame( substr_count( $html, '<div class="row-actions">' ), substr_count( $html, '</span></div>' ) );
+	}
+
+	/**
+	 * The security token of the delete form is the one the handler checks.
+	 */
+	public function test_the_delete_confirmation_has_a_valid_token() {
+		sc_wpun_channels()->save( new Channel_Instance( 'second', 'email', 'Second', true, array( 'to' => 'a@example.org' ) ) );
+		$_GET['action'] = 'delete';
+		$_GET['id']     = 'second';
+		$token          = $this->tab()->query( '//div[contains(@class,"sc-wpun-confirm-delete")]//input[@name="_wpnonce"]' );
+
+		$this->assertSame( 1, $token->length );
+		$this->assertSame( 1, wp_verify_nonce( $token->item( 0 )->getAttribute( 'value' ), Channels_Tab::DELETE_ACTION . '_second' ) );
+	}
+
+	/**
+	 * A hold or a wait that ends this second is over: only a later time is shown.
+	 */
+	public function test_a_hold_or_wait_that_is_over_is_not_shown() {
+		$now    = time();
+		$failed = array(
+			'success' => false,
+			'message' => 'No.',
+			'time'    => $now - 100,
+		);
+
+		$this->assertSame( 'Never', Channels_Tab::last_delivery_text( null, null, $now ) );
+		$this->assertStringNotContainsString( 'Held until', Channels_Tab::last_delivery_text( null, null, $now ) );
+		$this->assertStringContainsString( 'Held until', Channels_Tab::last_delivery_text( null, null, $now + 100 ) );
+		$this->assertStringNotContainsString( 'Rate limited', Channels_Tab::last_delivery_text( $failed, $now ) );
+		$this->assertStringContainsString( 'Rate limited', Channels_Tab::last_delivery_text( $failed, $now + 100 ) );
 	}
 
 	/**

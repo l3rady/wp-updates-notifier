@@ -147,6 +147,32 @@ class Test_Check_Now extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The description names the Channels tab in the text of its link, and the link goes to the tab of the context it was given.
+	 */
+	public function test_the_description_links_to_the_channels_tab_of_the_context() {
+		$context = new class() extends WPUN\Network_Context {
+			/**
+			 * A fixed address.
+			 *
+			 * @param string $tab Tab.
+			 * @return string
+			 */
+			public function settings_url( string $tab = '' ): string {
+				return 'http://example.org/stub?tab=' . $tab;
+			}
+		};
+		$plugin  = sc_wpun();
+		$form    = new Check_Now( $plugin->channel_store(), $plugin->status_report(), $plugin->notices(), $plugin->update_checker(), $plugin->state(), $context );
+
+		$dom  = $this->dom( $this->render( array( $form, 'render' ) ) );
+		$link = $dom->query( '//p[@id="sc-wpun-check-now-description"]/a' );
+
+		$this->assertSame( 1, $link->length );
+		$this->assertSame( 'Channels tab', trim( $link->item( 0 )->textContent ) );
+		$this->assertSame( 'http://example.org/stub?tab=channels', $link->item( 0 )->getAttribute( 'href' ) );
+	}
+
+	/**
 	 * The form is not on the Channels tab.
 	 */
 	public function test_the_channels_tab_has_no_form() {
@@ -236,6 +262,21 @@ class Test_Check_Now extends WPUN_Test_Case {
 		$notice = $this->notice();
 		$this->assertTrue( $notice['success'] );
 		$this->assertStringStartsWith( 'Checked just now. Held: Held one (until ', $notice['message'] );
+	}
+
+	/**
+	 * A channel that was deferred to a time that has passed is named without a time.
+	 */
+	public function test_a_held_channel_whose_time_has_passed_has_no_time() {
+		$channel               = $this->register_test_channel();
+		$channel->defer_offset = -60;
+		sc_wpun_channels()->delete( 'email' );
+		sc_wpun_channels()->save( new Channel_Instance( 'held', 'test', 'Held one', true, array( 'behaviour' => 'defer' ) ) );
+
+		$this->assertTrue( sc_wpun()->check_now()->process() );
+		$notice = $this->notice();
+		$this->assertTrue( $notice['success'] );
+		$this->assertSame( 'Checked just now. Held: Held one', $notice['message'] );
 	}
 
 	/**

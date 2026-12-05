@@ -276,6 +276,28 @@ class Test_Channel_Api_Constraint extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The section explains itself, names its columns and lists every refused instance.
+	 */
+	public function test_the_unavailable_section_text_and_rows() {
+		$this->store_instance( 'gated_1', 'gated' );
+		$this->store_instance( 'gated_2', 'gated' );
+		sc_wpun()->channels()->register( new Test_Gated_Channel( 'gated', '^99.0' ) );
+
+		$doc = new DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( '<html><body>' . $this->page( 'channels' ) . '</body></html>' );
+		libxml_clear_errors();
+		$xpath = new DOMXPath( $doc );
+
+		$this->assertSame( 'These channels belong to modules that need a newer version of WP Updates Notifier. Nothing is sent through them and their settings are kept.', trim( $xpath->query( '//h3/following-sibling::p' )->item( 0 )->textContent ) );
+		$table = '//table[contains(@class,"sc-wpun-unavailable-channels")]';
+		$this->assertSame( 'Unavailable channels', $xpath->query( $table . '/caption[@class="screen-reader-text"]' )->item( 0 )->textContent );
+		$this->assertSame( array( 'Label', 'Module', 'Status' ), array_map( static fn( $th ) => trim( $th->textContent ), iterator_to_array( $xpath->query( $table . '/thead//th[@scope="col"]' ) ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOM property.
+		$this->assertSame( 2, $xpath->query( $table . '/tbody/tr' )->length );
+		$this->assertStringContainsString( 'gated_2 label', $xpath->query( $table . '/tbody/tr' )->item( 1 )->textContent );
+	}
+
+	/**
 	 * Nothing is added to the Channels tab when nothing was refused.
 	 */
 	public function test_the_channels_tab_has_no_section_without_rejections() {
