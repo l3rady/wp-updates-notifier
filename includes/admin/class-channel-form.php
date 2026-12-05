@@ -173,17 +173,15 @@ class Channel_Form {
 	 * @return array{0: Channel_Instance, 1: Channel, 2: Channel_Instance}|string The effective instance, its module and the stored instance; else why not, as text for a notice.
 	 */
 	public function editable( string $id ) {
+		// A listed instance has its module registered, so get() finds it; one check covers both.
 		$instance = $this->listed()[ $id ] ?? null;
-		if ( null === $instance ) {
+		$channel  = null === $instance ? null : $this->registry->get( $instance->get_type() );
+		if ( null === $instance || null === $channel ) {
 			return self::no_such_channel();
 		}
 		if ( $this->store->is_code_defined( $id ) ) {
 			// translators: %s: Label of the channel.
 			return sprintf( __( '%s is defined in code and cannot be changed here.', 'wp-updates-notifier' ), $instance->get_label() );
-		}
-		$channel = $this->registry->get( $instance->get_type() );
-		if ( null === $channel ) {
-			return self::no_such_channel();
 		}
 
 		// The stored instance: the effective one has outside values, secrets included, laid over it. It is gone if another request deleted it.

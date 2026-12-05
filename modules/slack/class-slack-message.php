@@ -297,8 +297,7 @@ final class Slack_Message {
 		}
 
 		$total = count( $notification->get_items() );
-		$limit = min( $total, self::MAX_ITEMS );
-		$left  = $limit;
+		$left  = min( $total, self::MAX_ITEMS );
 		$types = array();
 
 		// The registered types in their order, then any other type an item has.
@@ -324,9 +323,9 @@ final class Slack_Message {
 
 		// The header and the closing block are always there, and the "more" section is when something is left out.
 		$budget = self::MAX_BLOCKS - 2;
-		$result = self::pack( $types, $limit, $budget );
+		$result = self::pack( $types, $budget );
 		if ( $result['listed'] < $total ) {
-			$result = self::pack( $types, $limit, $budget - 1 );
+			$result = self::pack( $types, $budget - 1 );
 		}
 
 		return array(
@@ -338,26 +337,23 @@ final class Slack_Message {
 	/**
 	 * Fill section texts with entries in order: a new section for each type, and when the limit of a section is reached.
 	 *
+	 * The types hold no more entries than may be listed: layout_items() cut them to the limit. Only the budget stops it.
+	 *
 	 * @param array<int, array{heading: string, entries: string[]}> $types  The types in order, each with its entries.
-	 * @param int                                                   $limit  Most entries.
 	 * @param int                                                   $budget Most sections.
 	 * @return array{sections: string[], listed: int}
 	 */
-	private static function pack( array $types, int $limit, int $budget ): array {
+	private static function pack( array $types, int $budget ): array {
 		$sections = array();
 		$listed   = 0;
 		foreach ( $types as $type ) {
-			if ( $listed >= $limit || count( $sections ) >= $budget ) {
+			if ( count( $sections ) >= $budget ) {
 				break;
 			}
 
 			$sections[] = $type['heading'];
 			$last       = count( $sections ) - 1;
 			foreach ( $type['entries'] as $entry ) {
-				if ( $listed >= $limit ) {
-					break 2;
-				}
-
 				if ( mb_strlen( $sections[ $last ] ) + 2 + mb_strlen( $entry ) <= self::MAX_SECTION ) {
 					$sections[ $last ] .= "\n\n" . $entry;
 				} elseif ( count( $sections ) < $budget ) {

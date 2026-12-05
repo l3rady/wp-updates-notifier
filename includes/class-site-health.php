@@ -362,14 +362,10 @@ class Site_Health {
 	private function add_group_sections( array $info ): array {
 		foreach ( $this->groups->all() as $id => $group ) {
 			$fields = array();
-			foreach ( $group['fields'] as $name => $schema ) {
-				$entry = $this->groups->entry( $id, (string) $name, __METHOD__ );
-				if ( null === $entry ) {
-					continue;
-				}
+			foreach ( $this->groups->entries( $id ) as $name => $entry ) {
 				$fields[ (string) $name ] = array(
 					'label' => (string) $name,
-					'value' => sprintf( '%s (%s)', $this->report->display_field( $entry['value'], $schema ), $entry['origin'] ),
+					'value' => sprintf( '%s (%s)', $this->report->display_field( $entry['value'], $group['fields'][ $name ] ), $entry['origin'] ),
 				);
 			}
 			$info[ self::SECTION . '-' . $id ] = $this->mask_emails(
@@ -386,19 +382,18 @@ class Site_Health {
 	/**
 	 * Replace every email address in the strings of a value.
 	 *
-	 * @param mixed $value A string, or an array of values.
+	 * Every leaf of a debug section is a string: the plugin builds them all with text functions.
 	 *
-	 * @return mixed The same shape.
+	 * @param string|array<mixed> $value A string, or an array of values.
+	 *
+	 * @return string|array<mixed> The same shape.
 	 */
 	private function mask_emails( $value ) {
-		if ( is_string( $value ) ) {
-			return (string) preg_replace( '/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*/', self::REDACTED, $value );
-		}
 		if ( is_array( $value ) ) {
 			return array_map( array( $this, 'mask_emails' ), $value );
 		}
 
-		return $value;
+		return (string) preg_replace( '/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*/', self::REDACTED, $value );
 	}
 
 	/**

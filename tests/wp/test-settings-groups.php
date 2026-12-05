@@ -1590,4 +1590,18 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 			remove_all_actions( 'sc_wpun_register_settings' );
 		}
 	}
+
+	/**
+	 * Entries gives every field of a registered group in order, and nothing for a group that is not registered.
+	 */
+	public function test_entries_lists_every_field_of_a_group() {
+		$this->register( 'acme', $this->text_fields() );
+		$groups = sc_wpun()->settings_groups();
+
+		$entries = $groups->entries( 'acme' );
+		$this->assertSame( array( 'name', 'token' ), array_keys( $entries ) );
+		$this->assertSame( 'fallback', $entries['name']['value'] );
+		$this->assertSame( 'default', $entries['name']['origin'] );
+		$this->assertSame( array(), $groups->entries( 'nope' ) );
+	}
 }

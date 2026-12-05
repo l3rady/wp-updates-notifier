@@ -615,15 +615,14 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 	 * Run Slack_Message::pack(), which lays entries out in sections.
 	 *
 	 * @param array $types  Types, each with a heading and entries.
-	 * @param int   $limit  Most entries.
 	 * @param int   $budget Most sections.
 	 * @return array The sections and how many entries were listed.
 	 */
-	private function pack( array $types, $limit, $budget ) {
+	private function pack( array $types, $budget ) {
 		$method = new ReflectionMethod( Slack_Message::class, 'pack' );
 		$method->setAccessible( true );
 
-		return $method->invoke( null, $types, $limit, $budget );
+		return $method->invoke( null, $types, $budget );
 	}
 
 	/**
@@ -638,7 +637,6 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 					'entries' => array( $fits ),
 				),
 			),
-			5,
 			5
 		);
 		$this->assertSame( array( "H\n\n" . $fits ), $full['sections'], '1 + 2 + 2997 characters, not bytes.' );
@@ -652,7 +650,6 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 					'entries' => array( $over ),
 				),
 			),
-			5,
 			5
 		);
 		$this->assertSame( array( 'H', $over ), $next['sections'] );
@@ -671,7 +668,6 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 					'entries' => array( $entry, $entry ),
 				),
 			),
-			5,
 			5
 		);
 
@@ -679,9 +675,9 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 	}
 
 	/**
-	 * The limit of entries is kept inside a type and between types, and the sections are kept to the budget.
+	 * The sections are kept to the budget, inside a type and between types.
 	 */
-	public function test_pack_stops_at_the_limit_and_the_budget() {
+	public function test_pack_stops_at_the_budget() {
 		$types = array(
 			array(
 				'heading' => 'A',
@@ -693,10 +689,10 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 			),
 		);
 
-		$this->assertSame( array( "A\n\na1\n\na2" ), $this->pack( $types, 2, 5 )['sections'], 'No heading for a type that has no room left.' );
-		$this->assertSame( array( "A\n\na1" ), $this->pack( $types, 1, 5 )['sections'], 'The limit is reached inside a type.' );
-		$this->assertSame( array( "A\n\na1\n\na2" ), $this->pack( $types, 3, 1 )['sections'], 'One section is all there is room for.' );
-		$this->assertSame( 2, $this->pack( $types, 3, 1 )['listed'] );
+		$this->assertSame( array( "A\n\na1\n\na2", "B\n\nb1" ), $this->pack( $types, 5 )['sections'], 'Everything fits.' );
+		$this->assertSame( 3, $this->pack( $types, 5 )['listed'] );
+		$this->assertSame( array( "A\n\na1\n\na2" ), $this->pack( $types, 1 )['sections'], 'One section is all there is room for.' );
+		$this->assertSame( 2, $this->pack( $types, 1 )['listed'] );
 	}
 
 	/**
@@ -711,7 +707,6 @@ class Test_Slack_Message extends WPUN_Slack_Test_Case {
 					'entries' => array( 'a', $long, 'b' ),
 				),
 			),
-			5,
 			1
 		);
 

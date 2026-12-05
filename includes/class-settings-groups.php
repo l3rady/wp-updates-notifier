@@ -220,6 +220,20 @@ final class Settings_Groups {
 	}
 
 	/**
+	 * The effective value of every field of a group, and where each comes from.
+	 *
+	 * @param string $group Group id.
+	 *
+	 * @return array<string, array{value: mixed, source: string|null, origin: string}> By field name, in the order of the fields.
+	 *                                                                                Empty for a group that is not registered.
+	 */
+	public function entries( string $group ): array {
+		$this->load();
+
+		return isset( $this->groups[ $group ] ) ? $this->resolved( $group ) : array();
+	}
+
+	/**
 	 * A setting of the plugin itself.
 	 *
 	 * @param string $name Setting name.
