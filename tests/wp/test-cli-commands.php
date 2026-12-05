@@ -1126,4 +1126,203 @@ class Test_Cli_Commands extends WPUN_Test_Case {
 		$this->assertSame( $expires, $data['muted'][0]['expires'] );
 		$this->assertSame( 'helpdesk', $data['muted'][0]['source'] );
 	}
+
+	// Exact output and exits.
+
+	/**
+	 * Every instance that failed is counted, whatever its place among the others.
+	 */
+	public function test_check_counts_every_failed_instance() {
+		$this->add( 'bad_one', true, 'fail' );
+		$this->add( 'good' );
+		$this->waiting();
+
+		$this->assertSame( '1 channel instance failed.', $this->fails( 'check' ), 'A failure before a success is still one.' );
+
+		WP_CLI::reset();
+		$this->add( 'bad_two', true, 'fail' );
+		$this->assertSame( '2 channel instances failed.', $this->fails( 'check', array( 'force' => true ) ) );
+	}
+
+	/**
+	 * A real check does not print the message: only a dry run does.
+	 */
+	public function test_a_real_check_does_not_print_the_message() {
+		$this->add( 'a' );
+		$this->waiting();
+
+		$out = $this->run_command( 'check' );
+
+		$this->assertStringContainsString( 'A label (a): sent 2 items', $out );
+		$this->assertStringNotContainsString( '99.0.0', $out );
+		$this->assertStringNotContainsString( '2.0.0', $out );
+	}
+
+	/**
+	 * Every test message that failed is counted, whatever its place among the others.
+	 */
+	public function test_test_all_counts_every_failure() {
+		$this->add( 'bad_one', true, 'fail' );
+		$this->add( 'good' );
+
+		$this->assertSame( '1 test message could not be sent.', $this->fails( 'test' ), 'A failure before a success is still one.' );
+
+		WP_CLI::reset();
+		$this->add( 'bad_two', true, 'fail' );
+		$this->assertSame( '2 test messages could not be sent.', $this->fails( 'test' ) );
+	}
+
+	/**
+	 * The table status has the parts in order, each with its name, and the columns of the schedule.
+	 */
+	public function test_the_status_table_has_its_parts_in_order() {
+		$this->add( 'a' );
+		$this->waiting();
+
+		$out = $this->run_command( 'status' );
+
+		$headings = array( 'Settings', 'Schedule', 'Channels', 'Muted', 'Pending updates' );
+		$this->assertSame( $headings, array_values( array_intersect( WP_CLI::$output, $headings ) ) );
+		$this->assertStringContainsString( "frequency\tnext_run\tlast_check", $out );
+	}
+
+	/**
+	 * Run a method of the command that is private.
+	 *
+	 * @param string $method Name.
+	 * @param array  $args   Arguments.
+	 * @return mixed
+	 */
+	private function call_private( $method, array $args ) {
+		$reflection = new ReflectionMethod( Updates_Notifier_Command::class, $method );
+		$reflection->setAccessible( true );
+
+		return $reflection->invokeArgs( new Updates_Notifier_Command(), $args );
+	}
+
+	/**
+	 * Every muted row is listed, and what is not set is empty text.
+	 */
+	public function test_muted_rows() {
+		$admin = self::factory()->user->create( array( 'user_login' => 'muter' ) );
+		$bare  = array(
+			'type'      => 'plugin',
+			'key'       => 'a/a.php',
+			'name'      => null,
+			'until'     => null,
+			'from_code' => true,
+			'time'      => 0,
+			'user'      => 0,
+			'offered'   => null,
+			'expires'   => null,
+			'source'    => 'code',
+		);
+		$full  = array(
+			'type'      => 'theme',
+			'key'       => 'b',
+			'name'      => 'Bee',
+			'until'     => '2.0',
+			'from_code' => false,
+			'time'      => 1700000000,
+			'user'      => $admin,
+			'offered'   => '2.1',
+			'expires'   => null,
+			'source'    => 'cli',
+		);
+
+		$rows = $this->call_private( 'muted_rows', array( array( $bare, $full ) ) );
+
+		$this->assertCount( 2, $rows );
+		$this->assertSame( '', $rows[0]['name'] );
+		$this->assertSame( '', $rows[0]['update'] );
+		$this->assertSame( '', $rows[0]['muted_at'], 'A mute with no time has no date.' );
+		$this->assertSame( '', $rows[0]['muted_by'] );
+		$this->assertSame( 'yes', $rows[0]['set_in_code'] );
+		$this->assertSame( 'Bee', $rows[1]['name'] );
+		$this->assertSame( '2.1', $rows[1]['update'] );
+		$this->assertSame( 'muter', $rows[1]['muted_by'] );
+		$this->assertSame( Status_Report::format_time( 1700000000 ), $rows[1]['muted_at'] );
+	}
+
+	/**
+	 * Channels with nothing to wait for have empty times in the rows, as text.
+	 */
+	public function test_channel_rows_have_text_times() {
+		$this->add( 'a' );
+		$channels                  = sc_wpun()->status_report()->channels();
+		$channels[0]['retry_at']   = null;
+		$channels[0]['held_until'] = null;
+		$channels[]                = $channels[0];
+		$channels[1]['retry_at']   = '2030-01-01 10:00:00 UTC';
+		$channels[1]['held_until'] = '2030-01-02 10:00:00 UTC';
+
+		$rows = Channels_Command::rows( $channels );
+
+		$this->assertSame( '', $rows[0]['retry_at'] );
+		$this->assertSame( '', $rows[0]['held_until'] );
+		$this->assertSame( '2030-01-01 10:00:00 UTC', $rows[1]['retry_at'] );
+		$this->assertSame( '2030-01-02 10:00:00 UTC', $rows[1]['held_until'] );
+	}
+
+	/**
+	 * An item muted for good is not "already muted" when a skip of the waiting version is asked for and no update waits.
+	 */
+	public function test_skipping_a_version_that_is_not_there_is_not_already_muted() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+		$this->set_updates();
+		sc_wpun_mutes()->mute( 'plugin', 'hello.php' );
+
+		$error = $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'until-next-version' => true ) );
+
+		$this->assertSame( '1 of 1 could not be changed.', $error );
+		$this->assertStringNotContainsString( 'already muted', WP_CLI::text() );
+	}
+
+	/**
+	 * A theme is found by its stylesheet only: a dot, or a name with the extension left off, is not a theme.
+	 */
+	public function test_a_theme_is_found_by_its_stylesheet_only() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+
+		$this->assertSame( '1 of 1 could not be changed.', $this->fails_with( 'mute', array( 'theme', '.' ) ) );
+		$this->assertStringContainsString( 'The theme "." is not installed.', WP_CLI::text() );
+		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
+	}
+
+	/**
+	 * --for takes the whole value: a number and one letter, nothing after it.
+	 */
+	public function test_mute_for_has_nothing_after_the_unit() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+
+		$error = $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'for' => '3dx' ) );
+
+		$this->assertStringContainsString( '--for must be a whole number and h, d or w', (string) $error );
+		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
+	}
+
+	/**
+	 * Each wrong --until-date has its own message, and a date in the past is refused with one.
+	 */
+	public function test_until_date_errors_say_what_is_wrong() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+
+		$this->assertStringContainsString( '--until-date must be a date as YYYY-MM-DD', (string) $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'until-date' => 'tomorrow' ) ) );
+		$this->assertSame( '--until-date must be in the future.', $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'until-date' => '2001-01-01' ) ) );
+		$this->assertFalse( sc_wpun()->network_context()->get_option( 'sc_wpun_muted' ) );
+	}
+
+	/**
+	 * A date is read without the spaces around it, and nothing may come before or after it.
+	 */
+	public function test_until_date_is_trimmed_and_whole() {
+		sc_wpun()->network_context()->delete_option( 'sc_wpun_muted' );
+
+		$this->assertNull( $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'until-date' => " 2036-06-01 09:30\t" ) ) );
+		$this->assertNotNull( sc_wpun_mutes()->get( 'plugin', 'hello.php' ) );
+
+		foreach ( array( 'x2036-06-01', '2036-06-01x', '2036-06-01 09:30x', "2036-06-01\n09:30" ) as $bad ) {
+			$this->assertNotNull( $this->fails_with( 'mute', array( 'plugin', 'hello' ), array( 'until-date' => $bad ) ), "'$bad' was accepted." );
+		}
+	}
 }

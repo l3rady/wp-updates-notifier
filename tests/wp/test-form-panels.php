@@ -415,6 +415,67 @@ class Test_Form_Panels extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A bad entry does not stop the ones after it.
+	 */
+	public function test_a_bad_entry_does_not_stop_the_next() {
+		$this->setExpectedIncorrectUsage( 'WPUN\Channel::get_form_panels_filtered' );
+		$this->channel->panels = array(
+			'bad'    => array( 'content' => 'no label' ),
+			'plain'  => array( 'label' => 'Plain' ),
+			'good'   => array(
+				'label' => 'Good',
+				'icon'  => 'dashicons-admin-tools',
+			),
+			'alsook' => array( 'label' => 'Also' ),
+		);
+
+		$panels = $this->channel->get_form_panels_filtered( new Channel_Instance( 'a', 'pnl', 'A', true ) );
+
+		$this->assertSame( array( 'plain', 'good', 'alsook' ), array_keys( $panels ) );
+		$this->assertSame( 'dashicons-admin-tools', $panels['good']['icon'] );
+	}
+
+	/**
+	 * A channel that adds nothing has no fields, groups or panels, and they can be asked for.
+	 */
+	public function test_the_defaults_of_a_channel_are_public() {
+		$channel = new class() extends \WPUN\Channel {
+			/**
+			 * Type.
+			 *
+			 * @return string
+			 */
+			public function get_type(): string {
+				return 'bare';
+			}
+
+			/**
+			 * Label.
+			 *
+			 * @return string
+			 */
+			public function get_label(): string {
+				return 'Bare';
+			}
+
+			/**
+			 * Send.
+			 *
+			 * @param \WPUN\Notification     $notification What to deliver.
+			 * @param \WPUN\Channel_Instance $instance     The instance.
+			 * @return \WPUN\Delivery_Result
+			 */
+			public function send( \WPUN\Notification $notification, Channel_Instance $instance ): \WPUN\Delivery_Result {
+				return \WPUN\Delivery_Result::success();
+			}
+		};
+
+		$this->assertSame( array(), $channel->get_fields() );
+		$this->assertSame( array(), $channel->get_field_groups() );
+		$this->assertSame( array(), $channel->get_form_panels( new Channel_Instance( 'a', 'bare', 'A', true ) ) );
+	}
+
+	/**
 	 * The filter adds and removes panels, and receives the instance and the channel.
 	 */
 	public function test_the_filter_adds_and_removes_panels() {

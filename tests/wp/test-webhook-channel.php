@@ -1895,4 +1895,330 @@ class Test_Webhook_Channel extends WPUN_Test_Case {
 
 		$this->assertSame( 'updates.resolved', $this->payload()['type'] );
 	}
+
+	// Exact values: the form, the preview, the checks and the parsing of headers.
+
+	/**
+	 * The label of the "Installed updates" switch, and the names of the custom header fields shown on the screen of the settings.
+	 */
+	public function test_the_labels_and_the_external_names() {
+		$fields = ( new Webhook_Channel() )->get_fields();
+
+		$this->assertSame( array( 'on' => 'Also send a message when a reported update is installed' ), $fields['send_resolved']['labels'] );
+		foreach ( array( 'id_header', 'timestamp_header', 'signature_header' ) as $name ) {
+			$this->assertTrue( $fields[ $name ]['show_external'], $name );
+			$this->assertIsCallable( $fields[ $name ]['validate_callback'], $name );
+			$this->assertTrue( call_user_func( $fields[ $name ]['validate_callback'], 'X-Good' ), $name );
+			$this->assertWPError( call_user_func( $fields[ $name ]['validate_callback'], 'bad name' ), $name );
+		}
+	}
+
+	/**
+	 * A bad custom name is refused when the settings are saved.
+	 */
+	public function test_a_bad_custom_name_is_refused_on_saving() {
+		foreach ( array( 'id_header', 'timestamp_header', 'signature_header' ) as $name ) {
+			$this->assert_error(
+				$this->validate(
+					array(
+						'header_names' => 'custom',
+						$name          => 'bad name',
+					)
+				),
+				$name
+			);
+		}
+	}
+
+	/**
+	 * The preview is a list of the headers, with a note after them when there is one, then the body.
+	 */
+	public function test_the_preview_markup() {
+		$panels = ( new Webhook_Channel() )->get_form_panels( new Channel_Instance( 'hook', 'webhook', 'Hook', true, array( 'url' => self::URL ) ) );
+		$html   = $panels['preview']['content'];
+
+		$this->assertStringStartsWith( '<dl class="sc-wpun-preview"><dt>Headers</dt><dd><pre>Content-Type: application/json', $html );
+		$this->assertStringContainsString( "</pre><p>Not signed: no signing secret is set.</p></dd><dt>Body</dt><dd><pre>{\n", $html );
+		$this->assertStringEndsWith( '</pre></dd></dl>', $html );
+	}
+
+	/**
+	 * Every note of the preview is a paragraph of its own.
+	 */
+	public function test_the_preview_notes_are_paragraphs() {
+		$instance = new Channel_Instance(
+			'hook',
+			'webhook',
+			'Hook',
+			true,
+			array(
+				'url'            => self::URL,
+				'signing_secret' => 'whsec_nope',
+				'headers'        => 'not a header',
+			)
+		);
+		$html     = ( new Webhook_Channel() )->get_form_panels( $instance )['preview']['content'];
+
+		$this->assertStringContainsString( '</pre><p>The signing secret is not valid, so no message is sent until it is fixed.</p><p>The extra headers are not valid, so no message is sent until they are fixed. They are left out here.</p></dd><dt>Body</dt>', $html );
+	}
+
+	/**
+	 * A signing secret is checked as text: nothing, or something that is not text, is not an error.
+	 */
+	public function test_the_check_of_the_signing_secret() {
+		$channel = new Webhook_Channel();
+
+		$this->assertTrue( $channel->check_signing_secret( self::SECRET ) );
+		$this->assertTrue( $channel->check_signing_secret( '' ) );
+		$this->assertTrue( $channel->check_signing_secret( null ) );
+		$this->assertTrue( $channel->check_signing_secret( 5 ) );
+		$this->assertTrue( $channel->check_signing_secret( array( 'whsec_x' ) ) );
+		$this->assertWPError( $channel->check_signing_secret( 'whsec_x' ) );
+		$this->assertWPError( $channel->check_signing_secret( 'not a secret' ) );
+	}
+
+	/**
+	 * Call a private static method of the channel.
+	 *
+	 * @param string $method Name.
+	 * @param array  $args   Arguments.
+	 * @return mixed
+	 */
+	private function call_static( $method, array $args ) {
+		$reflection = new ReflectionMethod( Webhook_Channel::class, $method );
+		$reflection->setAccessible( true );
+
+		return $reflection->invokeArgs( null, $args );
+	}
+
+	/**
+	 * The extra headers are read line by line: the names are trimmed, and the lines are counted whatever ends them.
+	 */
+	public function test_extra_headers_are_read() {
+		$this->assertSame(
+			array(
+				'headers' => array(
+					'X-One' => 'a b',
+					'X-Two' => 'c:d',
+				),
+				'names'   => array(
+					'x-one' => 2,
+					'x-two' => 5,
+				),
+				'error'   => null,
+			),
+			$this->call_static( 'parse_headers', array( "\r\n  X-One : a b \r\n\r\n\rX-Two:c:d" ) )
+		);
+	}
+
+	/**
+	 * The first error stops the reading: the lines before it are kept, the line of the error and those after it are not.
+	 */
+	public function test_extra_headers_stop_at_the_first_error() {
+		$first = array(
+			'headers' => array( 'A' => '1' ),
+			'names'   => array( 'a' => 1 ),
+		);
+
+		$this->assertSame(
+			$first + array(
+				'error' => array(
+					'line' => 3,
+					'code' => 'format',
+				),
+			),
+			$this->call_static( 'parse_headers', array( "A: 1\r\n\r\nno colon\r\nB: 2" ) )
+		);
+		$this->assertSame(
+			$first + array(
+				'error' => array(
+					'line' => 2,
+					'code' => 'name',
+				),
+			),
+			$this->call_static( 'parse_headers', array( "A: 1\nbad name: 2\nC: 3" ) )
+		);
+		$this->assertSame(
+			$first + array(
+				'error' => array(
+					'line' => 2,
+					'code' => 'name',
+				),
+			),
+			$this->call_static( 'parse_headers', array( "A: 1\n" . str_repeat( 'n', 65 ) . ': 2' ) ),
+			'A name of 65 characters is too long.'
+		);
+
+		$many = implode( "\n", array_map( static fn( $i ) => "X-H$i: v", range( 1, 21 ) ) );
+		$out  = $this->call_static( 'parse_headers', array( $many ) );
+		$this->assertCount( 20, $out['headers'] );
+		$this->assertSame(
+			array(
+				'line' => 21,
+				'code' => 'too_many',
+			),
+			$out['error']
+		);
+		$this->assertSame( 'reserved', $this->call_static( 'parse_headers', array( 'Host: x' ) )['error']['code'] );
+		$this->assertSame( array(), $this->call_static( 'parse_headers', array( 'Host: x' ) )['headers'] );
+	}
+
+	/**
+	 * A setting is on unless it is false, 0, '0' or an empty string; a missing one is on.
+	 */
+	public function test_what_is_on() {
+		foreach ( array( true, 1, '1', 'yes', null, 2 ) as $on ) {
+			$this->assertTrue( $this->call_static( 'is_on', array( $on ) ), var_export( $on, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- A message of a test.
+		}
+		foreach ( array( false, 0, '0', '' ) as $off ) {
+			$this->assertFalse( $this->call_static( 'is_on', array( $off ) ), var_export( $off, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- A message of a test.
+		}
+	}
+
+	/**
+	 * A message id is `msg_` and 32 hex digits, with no dash.
+	 */
+	public function test_a_message_id_is_hex() {
+		$this->receiver_answers( 200 );
+
+		$this->send( $this->notification(), $this->instance() );
+
+		$this->assertMatchesRegularExpression( '/^msg_[0-9a-f]{32}$/D', $this->request()['args']['headers']['webhook-id'] );
+	}
+
+	/**
+	 * The names of custom headers are used without the spaces around them.
+	 */
+	public function test_custom_names_are_trimmed() {
+		$this->receiver_answers( 200 );
+
+		$this->send(
+			$this->notification(),
+			$this->instance(
+				array(
+					'header_names'     => 'custom',
+					'id_header'        => ' X-Hook-Id ',
+					'timestamp_header' => "\tX-Hook-Time",
+					'signature_header' => 'X-Hook-Sig  ',
+					'signing_secret'   => self::SECRET,
+				)
+			)
+		);
+
+		$this->assertSame( array( 'Content-Type', 'User-Agent', 'X-Hook-Id', 'X-Hook-Time', 'X-Hook-Sig' ), array_keys( $this->request()['args']['headers'] ) );
+	}
+
+	/**
+	 * A header a filter adds is dropped when its name or its value has a line break, and the others are sent.
+	 */
+	public function test_a_filtered_header_with_a_line_break_in_its_name_is_dropped() {
+		$this->receiver_answers( 200 );
+		add_filter(
+			'sc_wpun_webhook_headers',
+			static function ( $headers ) {
+				$headers["X-Bad\nName"]  = 'value';
+				$headers["X-Bad2\rName"] = 'value';
+				$headers['X-Bad-Value']  = "va\nlue";
+				$headers['X-Good']       = 'value';
+				return $headers;
+			}
+		);
+
+		$this->send( $this->notification(), $this->instance() );
+
+		$this->assertSame( array( 'Content-Type', 'User-Agent', 'webhook-id', 'webhook-timestamp', 'X-Good' ), array_keys( $this->request()['args']['headers'] ) );
+	}
+
+	/**
+	 * Extra headers that are not text are ignored and the message is sent.
+	 */
+	public function test_extra_headers_that_are_not_text_are_ignored() {
+		$this->receiver_answers( 200 );
+
+		$result = $this->send( $this->notification(), $this->instance( array( 'headers' => array( 'X-One: a' ) ) ) );
+
+		$this->assertTrue( $result->is_success() );
+		$this->assertArrayNotHasKey( 'X-One', $this->request()['args']['headers'] );
+	}
+
+	/**
+	 * With no address field left in the form, an http address is not turned away: nothing says it has to be https.
+	 */
+	public function test_no_address_field_means_http_is_not_refused() {
+		add_filter(
+			'sc_wpun_channel_fields',
+			static function ( $fields, $type ) {
+				if ( 'webhook' === $type ) {
+					unset( $fields['url'] );
+				}
+				return $fields;
+			},
+			10,
+			2
+		);
+		$this->receiver_answers( 200 );
+
+		$result = $this->send( $this->notification(), $this->instance( array( 'url' => 'http://hooks.example.org/in' ) ) );
+
+		$this->assertTrue( $result->is_success() );
+	}
+
+	/**
+	 * The resolved message is not sent for something that is not a notification, and the items that were held are dropped.
+	 */
+	public function test_nothing_is_attempted_for_a_notification_that_is_not_one() {
+		$instance = $this->instance();
+		$item     = new Notification_Item(
+			array(
+				'type' => 'plugin',
+				'key'  => 'a/a.php',
+			)
+		);
+		$fired    = 0;
+		add_action(
+			'sc_wpun_webhook_resolved_sent',
+			static function () use ( &$fired ) {
+				++$fired;
+			}
+		);
+		$this->receiver_answers( 200 );
+
+		Webhook_Channel::collect_resolved( $item, 'updated', $instance );
+		Webhook_Channel::send_resolved( null );
+
+		$this->assertSame( 0, $fired, 'No attempt, so nothing to tell.' );
+		$this->assertCount( 0, $this->received() );
+	}
+
+	/**
+	 * An instance that is off, or has a problem, does not stop the ones after it from being told.
+	 */
+	public function test_a_skipped_instance_does_not_stop_the_next_one() {
+		$off   = new Channel_Instance( 'hook', 'webhook', 'Hook', false, array( 'url' => self::URL ) );
+		$other = $this->instance( array( 'url' => 'https://hooks.example.org/two' ), 'hook_two' );
+		$item  = new Notification_Item(
+			array(
+				'type' => 'plugin',
+				'key'  => 'a/a.php',
+			)
+		);
+		$this->receiver_answers( 200 );
+
+		Webhook_Channel::collect_resolved( $item, 'updated', $off );
+		Webhook_Channel::collect_resolved( $item, 'updated', $other );
+		Webhook_Channel::send_resolved( $this->notification( 0 ) );
+		$this->assertCount( 1, $this->received(), 'The instance that is off is skipped.' );
+		$this->assertSame( 'https://hooks.example.org/two', $this->received()[0]['url'] );
+
+		$this->reset_http();
+		$this->receiver_answers( 200 );
+		$first = $this->instance();
+		$this->set_env( 'SC_WPUN_CHANNEL_HOOK__URL', 'http://hooks.example.org/new' );
+		$this->assertSame( array( 'misconfigured' ), sc_wpun_instance_problems( 'hook' ) );
+		Webhook_Channel::collect_resolved( $item, 'updated', $first );
+		Webhook_Channel::collect_resolved( $item, 'updated', $other );
+		Webhook_Channel::send_resolved( $this->notification( 0 ) );
+		$this->assertCount( 1, $this->received(), 'The instance with a problem is skipped.' );
+		$this->assertSame( 'https://hooks.example.org/two', $this->received()[0]['url'] );
+	}
 }
