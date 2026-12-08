@@ -108,7 +108,7 @@ services:
   # is in /shots and finds @playwright/test through NODE_PATH. The PNGs go to /out, the one place that is writable
   # (.wordpress-org). Runs as the host user, so the files are yours.
   playwright:
-    image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     working_dir: /shots
     init: true
