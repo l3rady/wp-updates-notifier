@@ -1,0 +1,82 @@
+/*
+ * Solarized light colours for the store's Customer Portal, which Freemius hosts at customers.freemius.com.
+ *
+ * Freemius loads this file from the address set in its dashboard (store Settings, Customer Portal, Customer Portal
+ * CSS Stylesheet). It only sets Freemius's own CSS variables, on :root; nothing else in the portal is restyled. The
+ * colours are the documentation site's light scheme (docs/stylesheets/extra.css), and every text pairing meets
+ * WCAG 2.2 AA (4.5:1 or more).
+ *
+ * Solarized: base03 #002b36, base02 #073642, base01 #586e75, base00 #657b83, base0 #839496, base1 #93a1a1,
+ * base2 #eee8d5, base3 #fdf6e3.
+ */
+:root {
+	/* Main colours: the teal of the plugin icon darkened to 6.0:1 on base3, base2, and Solarized magenta (5.2:1). */
+	--fs-ds-theme-primary: #106a63;
+	--fs-ds-theme-accent: #eee8d5;
+	--fs-ds-theme-warn: #bd2971;
+
+	/* Backgrounds: base2 around the content, base3 under it, as on the documentation site. */
+	--fs-ds-theme-background: #eee8d5;
+	--fs-ds-theme-toolbar-background: #fdf6e3;
+	--fs-ds-theme-content-background: #fdf6e3;
+	--fs-ds-theme-hover-background: #fdf6e3;
+	--fs-ds-theme-link-hover-background: rgba(7, 54, 66, 0.12);
+	--fs-ds-theme-logo-background: #fdf6e3;
+	--fs-ds-theme-footer-background: #fdf6e3;
+	--fs-ds-theme-heading-background: #eee8d5;
+	--fs-ds-theme-table-row-background: rgba(238, 232, 213, 0.6);
+	--fs-ds-theme-button-background: #eee8d5;
+	--fs-ds-theme-primary-button-background: var(--fs-ds-theme-primary);
+	--fs-ds-theme-warn-button-background: #f6dce8;
+	--fs-ds-theme-disabled-button-background: #ddd6c1;
+	--fs-ds-theme-discount-badge-background: #bd2971;
+	--fs-ds-theme-label-accent-background: #d5ebe6;
+	--fs-ds-theme-warn-background: #f6dce8;
+	--fs-ds-theme-code-background: #eee8d5;
+	--fs-ds-theme-code-snippet-background: #002b36;
+	--fs-ds-theme-inline-code-background: #eee8d5;
+
+	/* Text: base02 for headings and body (10.6:1 or more), #4a5f66 for secondary text (5.5:1 or more). */
+	--fs-ds-theme-foreground: #4a5f66;
+	--fs-ds-theme-logo-foreground: #073642;
+	--fs-ds-theme-primary-text: #073642;
+	--fs-ds-theme-secondary-text: #4a5f66;
+	--fs-ds-theme-footer-text: #4a5f66;
+	--fs-ds-theme-input-text: #4a5f66;
+	--fs-ds-theme-primary-button: #fdf6e3;
+	--fs-ds-theme-disabled-button: #4a5f66;
+	--fs-ds-theme-code: #073642;
+	--fs-ds-theme-code-snippet-text: #eee8d5;
+	--fs-ds-theme-inline-code-text: #073642;
+	--fs-ds-theme-warning-text: #a3205f;
+	--fs-ds-theme-login-form-link-text: #fdf6e3;
+	--fs-ds-theme-discount-badge-text: #fdf6e3;
+
+	/* Forms. */
+	--fs-ds-theme-form-toggle-slide: #93a1a1;
+	--fs-ds-theme-form-disabled-field: #4a5f66;
+	--fs-ds-theme-form-underline-field: #93a1a1;
+	--fs-ds-theme-form-checkbox-hover: #073642;
+
+	/* Borders. */
+	--fs-ds-theme-border: #eee8d5;
+	--fs-ds-theme-account-deletion-border: #ddd6c1;
+	--fs-ds-theme-table-row-border: rgba(7, 54, 66, 0.12);
+
+	/* Labels and chips. Label text sits on base3, chip text is base02. */
+	--fs-ds-theme-label-success: #106a63;
+	--fs-ds-theme-label-failure: #bd2971;
+	--fs-ds-theme-label-warn: #7d5f00;
+	--fs-ds-theme-label-info: #5a5fb0;
+	--fs-ds-theme-label-input: #4a5f66;
+	--fs-ds-theme-chip-default: #eee8d5;
+	--fs-ds-theme-chip-active: #d5ebe6;
+	--fs-ds-theme-chip-pending: #f3e3b0;
+	--fs-ds-theme-chip-rejected: #f6dce8;
+
+	/* Callouts. */
+	--fs-ds-theme-callout-border: #93a1a1;
+	--fs-ds-theme-callout-background: rgba(147, 161, 161, 0.15);
+	--fs-ds-theme-callout-tip-border: #106a63;
+	--fs-ds-theme-callout-tip-background: rgba(16, 106, 99, 0.1);
+}

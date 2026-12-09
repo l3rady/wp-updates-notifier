@@ -1,0 +1,52 @@
+/*
+ * Solarized light colours for the store's checkout, which Freemius hosts at checkout.freemius.com.
+ *
+ * Freemius loads this file from the address set in its dashboard (Plans, Customization, Custom Checkout CSS file).
+ * It only sets Freemius's own CSS variables, on :root as Freemius asks; nothing else in the checkout is restyled, so
+ * a change on Freemius's side cannot break the layout. The colours are the documentation site's light scheme
+ * (docs/stylesheets/extra.css), and every text pairing meets WCAG 2.2 AA (4.5:1 or more).
+ *
+ * Solarized: base03 #002b36, base02 #073642, base01 #586e75, base00 #657b83, base0 #839496, base1 #93a1a1,
+ * base2 #eee8d5, base3 #fdf6e3.
+ */
+:root {
+	/* Backgrounds: base3 for the page and the fields, base2 for shaded panels. */
+	--fs-ds-white-10: #fdf6e3;
+	--fs-ds-neutral-10: #f7f0dc;
+	--fs-ds-neutral-100: #eee8d5;
+
+	/* Borders and decoration. */
+	--fs-ds-neutral-200: #ddd6c1;
+	--fs-ds-neutral-300: #93a1a1;
+	--fs-ds-neutral-400: #839496;
+
+	/* Text. Muted text is #4a5f66 (6.2:1 on base3, 5.5:1 on base2); body text is base03 (13.9:1). */
+	--fs-ds-neutral-500: #586e75;
+	--fs-ds-neutral-600: #4a5f66;
+	--fs-ds-neutral-700: #31474e;
+	--fs-ds-neutral-800: #073642;
+	--fs-ds-neutral-900: #002b36;
+	--fs-ds-neutral-900-fade-60: rgba(0, 43, 54, 0.6);
+	--fs-ds-neutral-900-fade-92: rgba(0, 43, 54, 0.08);
+
+	/*
+	 * Buttons, links and focus: the teal of the plugin icon. Freemius uses its blue scale for these, so the scale is
+	 * teal. 500 is #106a63, 6.0:1 against base3; 200 and 300 are the links and focus ring of the dark footer (6.4:1
+	 * and 5.2:1 on base02).
+	 */
+	--fs-ds-blue-10: #e3f1ee;
+	--fs-ds-blue-100: #c3e2dd;
+	--fs-ds-blue-200: #6cc5bc;
+	--fs-ds-blue-300: #3fb4aa;
+	--fs-ds-blue-400: #1d7a73;
+	--fs-ds-blue-500: #106a63;
+	--fs-ds-blue-600: #0b524c;
+	--fs-ds-blue-700: #08433e;
+	--fs-ds-blue-800: #063530;
+	--fs-ds-blue-900: #042723;
+	--fs-ds-theme-primary-accent-color: var(--fs-ds-blue-500);
+	--fs-ds-theme-primary-accent-color-hover: var(--fs-ds-blue-600);
+
+	/* Errors in Solarized magenta (5.2:1). */
+	--fs-ds-theme-primary-red-color: #bd2971;
+}
