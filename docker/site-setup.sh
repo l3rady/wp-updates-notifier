@@ -43,6 +43,17 @@ until [ -f wp-config.php ] && { wp db query 'SELECT 1' >/dev/null 2>&1 || { [ "$
 	sleep 1
 done
 
+SITE_MODE="${SITE_MODE:-dev}"
+
+case "$SITE_MODE" in dast | e2e) throwaway=yes ;; *) throwaway=no ;; esac
+
+# A throwaway site runs the image's pinned WordPress with real update offers. WP-Cron would update core to a newer
+# release in the background, and the site breaks halfway through the copy. It must be off before the install: the
+# install requests the site, and that request runs WP-Cron. Plugin auto-updates stay on: the upgrade flows test them.
+if [ "$throwaway" = yes ]; then
+	wp config set WP_AUTO_UPDATE_CORE false --raw --type=constant --quiet
+fi
+
 if [ "$SITE_KIND" = network ]; then
 	SITE_DOMAIN="${SITE_URL#http://}"
 	if ! wp core is-installed --network 2>/dev/null; then
@@ -92,10 +103,6 @@ fi
 # the plugin the scan needs.
 # SITE_MODE=e2e (tests/e2e/compose.yml, `make a11y`) sets up the same, for the browser checks: debugging output and
 # developer tools such as Query Monitor would add markup the checks should not see.
-SITE_MODE="${SITE_MODE:-dev}"
-
-case "$SITE_MODE" in dast | e2e) throwaway=yes ;; *) throwaway=no ;; esac
-
 
 if [ "$throwaway" = yes ]; then
 	wp config set WP_ENVIRONMENT_TYPE production --type=constant --quiet
