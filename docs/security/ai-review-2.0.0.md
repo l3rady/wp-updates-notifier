@@ -245,6 +245,6 @@ material gap.
 
 - [Threat model](threat-model.md), `SECURITY.md` and [ADR 0008](../decisions/0008-single-sites-only-in-2-0-0.md).
 - [Plugin security](https://developer.wordpress.org/plugins/security/) in the Plugin Handbook.
-- [Escaping data](https://developer.wordpress.org/apis/security/escaping/) and
+- [Escaping data](https://developer.wordpress.org/plugins/security/securing-output/) and
   [data validation](https://developer.wordpress.org/apis/security/data-validation/).
 - [Settings API](https://developer.wordpress.org/plugins/settings/settings-api/).
