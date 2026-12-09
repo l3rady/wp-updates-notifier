@@ -423,6 +423,18 @@ class Test_Form_Parts extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A logged-out visitor has no round trip, and user 1, the first user, has theirs.
+	 */
+	public function test_a_logged_out_visitor_has_no_round_trip() {
+		wp_set_current_user( 1 );
+		Form_Parts::remember( 'sc_wpun_test_form', 'f', array( 'a' => 1 ), array() );
+		$this->assertSame( array( 'a' => 1 ), Form_Parts::round_trip( 'sc_wpun_test_form', 'f', true )['values'] ?? null );
+
+		wp_set_current_user( 0 );
+		$this->assertNull( Form_Parts::round_trip( 'sc_wpun_test_form', 'f', true ) );
+	}
+
+	/**
 	 * A form saved exactly five minutes ago is still fresh.
 	 */
 	public function test_the_round_trip_is_fresh_for_the_whole_five_minutes() {

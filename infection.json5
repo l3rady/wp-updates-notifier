@@ -662,7 +662,9 @@
         "LogicalOr": {
             "ignoreSourceCodeByRegex": [
                 // Text that is not a string is refused by the checks after this one: the type is not 'plugin', the key is empty, or the token is not valid.
-                ".*! is_string\\( \\$_GET\\[ self::ARG_TYPE \\] \\) \\|\\| ! is_string\\( \\$_GET\\[ self::ARG_KEY \\] \\).*"
+                ".*! is_string\\( \\$_GET\\[ self::ARG_TYPE \\] \\) \\|\\| ! is_string\\( \\$_GET\\[ self::ARG_KEY \\] \\).*",
+                // User 0 can have no user meta, so a logged-out visitor's stored value is never an array either way.
+                ".*if \\( \\$user_id < 1 \\|\\| ! is_array\\( \\$stored \\) \\|\\| .*"
             ]
         },
         "ProtectedVisibility": {

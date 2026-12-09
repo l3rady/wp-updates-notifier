@@ -1186,6 +1186,18 @@ class Test_Channels_Tab extends WPUN_Test_Case {
 	}
 
 	/**
+	 * A logged-out visitor has no notice, and user 1, the first user, has theirs.
+	 */
+	public function test_a_logged_out_visitor_has_no_notice() {
+		wp_set_current_user( 1 );
+		sc_wpun_admin_notice( 'For user 1' );
+		$this->assertSame( 'For user 1', sc_wpun()->notices()->take()['message'] );
+
+		wp_set_current_user( 0 );
+		$this->assertNull( sc_wpun()->notices()->take() );
+	}
+
+	/**
 	 * A notice with no site, or for another site, is not given, and only the second is left in place for that site.
 	 */
 	public function test_a_notice_of_no_site_or_another_site_is_not_given() {

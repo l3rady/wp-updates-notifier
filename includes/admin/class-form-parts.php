@@ -373,8 +373,8 @@ final class Form_Parts {
 	public static function round_trip( string $meta_key, string $form, bool $delete ): ?array {
 		$user_id = get_current_user_id();
 		$stored  = get_user_meta( $user_id, $meta_key, true );
-		if ( ! is_array( $stored ) || ( $stored['site'] ?? 0 ) !== get_current_blog_id() ) {
-			return null; // None, or it belongs to another site of the network.
+		if ( $user_id < 1 || ! is_array( $stored ) || ( $stored['site'] ?? 0 ) !== get_current_blog_id() ) {
+			return null; // Logged out, none, or it belongs to another site of the network.
 		}
 		if ( $delete ) {
 			delete_user_meta( $user_id, $meta_key );

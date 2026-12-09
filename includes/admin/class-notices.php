@@ -51,8 +51,8 @@ class Notices {
 	public function take(): ?array {
 		$user_id = get_current_user_id();
 		$stored  = get_user_meta( $user_id, self::META_KEY, true );
-		if ( ! is_array( $stored ) || ( $stored['site'] ?? 0 ) !== get_current_blog_id() ) {
-			return null; // None, or it belongs to another site of the network and is shown there.
+		if ( $user_id < 1 || ! is_array( $stored ) || ( $stored['site'] ?? 0 ) !== get_current_blog_id() ) {
+			return null; // Logged out, none, or it belongs to another site of the network and is shown there.
 		}
 		delete_user_meta( $user_id, self::META_KEY );
 		if ( ! isset( $stored['time'] ) || ! is_int( $stored['time'] ) || $stored['time'] < time() - 5 * MINUTE_IN_SECONDS ) {
