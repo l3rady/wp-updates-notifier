@@ -1,6 +1,6 @@
 # Documentation site
 
-The documentation at <https://wpun.cariss.dev> is built from the Markdown files in `docs/` with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/), in Docker like everything else. `mkdocs.yml` holds the navigation and the theme, and `docs/stylesheets/extra.css` the Solarized colour schemes. A new page needs an entry in the `nav` of `mkdocs.yml`: the strict build fails on a page that is left out.
+The documentation at <https://wpun.cariss.dev> is built from the Markdown files in `docs/` with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/), in Docker like everything else. `mkdocs.yml` holds the navigation and the theme, and `docs/stylesheets/extra.css` the Solarized colour schemes. `docs/assets/brand/checkout.css` and `docs/assets/brand/customer-portal.css` are not used by the site: the store's checkout and customer portal, which Freemius hosts, load them from the published site (the `main` version). They set only Freemius's CSS variables, with the light scheme's colours, so change them too when a light colour changes. A new page needs an entry in the `nav` of `mkdocs.yml`: the strict build fails on a page that is left out.
 
 ## Building and checking
 
