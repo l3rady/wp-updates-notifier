@@ -1011,6 +1011,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#site-health" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site Health
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-and-uninstall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2818,6 +2829,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#site-health" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site Health
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-and-uninstall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2950,6 +2972,10 @@
 <td><code>autoload</code></td>
 <td>Whether the option is loaded on every request. Default <code>false</code>. Network options have no autoload.</td>
 </tr>
+<tr>
+<td><code>site_health</code></td>
+<td>Where the fields show in Tools, Site Health, Info: <code>''</code> (default) for a section of their own, a section key to join one, or <code>false</code> for none. See <a href="#site-health">Site Health</a>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="the-fields">The fields<a class="headerlink" href="#the-fields" title="Permanent link">&para;</a></h3>
@@ -2974,6 +3000,7 @@
 <li><code>sc_wpun_setting( string $group, string $name )</code>: the effective value, typed. Use <code>''</code> as the group for the plugin's own settings. For an unknown group or field it returns <code>null</code> with a <code>_doing_it_wrong()</code> notice.</li>
 <li><code>sc_wpun_setting_source( string $group, string $name ): ?string</code>: where the value comes from, for example <code>constant SC_WPUN_SETTING_ACME__ENABLED</code>, or <code>null</code> when the stored value or the default is used. It never holds the value.</li>
 <li><code>sc_wpun_channel_field_source( string $instance_id, string $field ): ?string</code>: the same for a field of a channel instance, so code can trust a value set in code and tell it from one saved in the form.</li>
+<li><code>sc_wpun_settings_group_report( string $group ): array</code>: what Site Health shows for the group, by field name, as <code>array( 'value' =&gt; …, 'origin' =&gt; … )</code>. A secret is <code>set</code> or <code>not set</code> and email addresses are masked. Empty for a group that is not registered.</li>
 <li><code>sc_wpun_settings_groups(): array</code>: the registered groups by id. Each is its arguments with their defaults (an empty <code>capability</code> means <code>sc_wpun_capability()</code>, an empty <code>tab_label</code> means the tab is named after the group) and its <code>fields</code>.</li>
 </ul>
 <p>Values are cached for the request. A save drops the cache, and so does a new resolution of the configuration, for example after a <code>switch_blog</code>.</p>
@@ -3004,6 +3031,28 @@
 <span class="x">    3</span>
 <span class="x">);</span>
 </code></pre></div>
+<h2 id="site-health">Site Health<a class="headerlink" href="#site-health" title="Permanent link">&para;</a></h2>
+<p>By default the fields of a group are a section of their own in Tools, Site Health, Info, named <code>wp-updates-notifier-&lt;group&gt;</code>, with each field's value and where it comes from. Secrets show only <code>set</code> or <code>not set</code>, and email addresses are masked.</p>
+<p>The <code>site_health</code> argument changes that:</p>
+<ul>
+<li>A section key (lower case letters, digits, <code>_</code> and <code>-</code>, up to 64 characters, not starting with <code>wp-</code>) puts the fields in that section. If your add-on added the section on <code>debug_information</code> at a priority below 1000, the fields are appended to it and nothing else in it changes. If it does not exist, it is created with the label of the group. Each field is keyed <code>&lt;group&gt;__&lt;field&gt;</code> and labelled <code>&lt;group label&gt;: &lt;field&gt;</code>. A field key already in the section is never replaced.</li>
+<li><code>false</code> adds nothing. Print the report yourself with <code>sc_wpun_settings_group_report()</code>.</li>
+<li>A value that is not valid is dropped with a notice to the developer, and the default applies.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="x">add_filter(</span>
+<span class="x">    'debug_information',</span>
+<span class="x">    function ( $info ) {</span>
+<span class="x">        foreach ( sc_wpun_settings_group_report( 'acme' ) as $name =&gt; $row ) {</span>
+<span class="x">            $info['acme']['fields'][ $name ] = array(</span>
+<span class="x">                'label' =&gt; $name,</span>
+<span class="x">                'value' =&gt; $row['value'] . ' (' . $row['origin'] . ')',</span>
+<span class="x">            );</span>
+<span class="x">        }</span>
+<span class="x">        return $info;</span>
+<span class="x">    }</span>
+<span class="x">);</span>
+</code></pre></div>
+<p>The plugin adds the groups at priority 1000, after most add-ons have added their own sections.</p>
 <h2 id="storage-and-uninstall">Storage and uninstall<a class="headerlink" href="#storage-and-uninstall" title="Permanent link">&para;</a></h2>
 <p>The stored values of a group are in the option <code>sc_wpun_settings_&lt;group&gt;</code>: only stored fields, never code-only ones and never a value supplied from configuration. It is a network option when the plugin runs for a network, it is not loaded on every request unless <code>autoload</code> is true, and it goes through <code>sc_wpun_get_options_filter</code> and <code>sc_wpun_put_options_filter</code> like the plugin's other options.</p>
 <p>The plugin cannot tell when an add-on is gone, so it never deletes these options. Remove yours in your <code>uninstall.php</code> with <code>sc_wpun_delete_settings_group( 'acme' )</code>. It works whether or not the group is registered at that moment, and refuses an id that is not a valid group id.</p>
