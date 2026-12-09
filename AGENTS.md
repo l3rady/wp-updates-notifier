@@ -52,7 +52,7 @@ once.
   `e2e`, `e2e-ms`, `e2e-upgrade`, `e2e-upgrade-ms`, `screenshots`, `blueprint-smoke`, `docs-a11y`: they share
   `tests/e2e/node_modules` and its reports) and one `make dast` or `make dast-ms` at a time. A second run fails at
   once and names the one that holds the lock (`build/locks/`); a lock left by a killed run is taken over.
-- The test images are tagged with the checkout token (`wp-updates-notifier:php8.3-wp7.1.3-<token>`, and the
+- The test images are tagged with the checkout token (`wp-updates-notifier:php8.3-wp7.2.0-<token>`, and the
   browser suites' `site-php8.3-<token>`), so a worktree that changes `docker/` runs on its own image. `make up` keeps
   the untagged names. `make clean` removes them all.
 - The test containers are capped at 2g (4g for coverage) and PHP at 1G inside a test, so a runaway test stops

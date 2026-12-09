@@ -38,7 +38,7 @@ services:
     <<: *dev
     networks: [testdb]
     environment:
-      WP_VERSION: ${WP_VERSION:-7.1.3}
+      WP_VERSION: ${WP_VERSION:-7.2.0}
       WP_DB_HOST: db
 
   # Composer helper: `docker compose run --rm composer require ...`
@@ -86,8 +86,8 @@ services:
       target: wp-tests
       args:
         PHP_VERSION: ${PHP_VERSION:-8.3}
-        WP_VERSION: ${WP_VERSION:-7.1.3}
-    image: wp-updates-notifier:php${PHP_VERSION:-8.3}-wp${WP_VERSION:-7.1.3}${WPUN_TOKEN:+-$WPUN_TOKEN}
+        WP_VERSION: ${WP_VERSION:-7.2.0}
+    image: wp-updates-notifier:php${PHP_VERSION:-8.3}-wp${WP_VERSION:-7.2.0}${WPUN_TOKEN:+-$WPUN_TOKEN}
     # The test database is its own project (docker/compose.testdb.yml); `make testdb` starts it.
     networks: [testdb]
     volumes:
@@ -110,8 +110,8 @@ services:
       target: wp-tests-coverage
       args:
         PHP_VERSION: ${PHP_VERSION:-8.3}
-        WP_VERSION: ${WP_VERSION:-7.1.3}
-    image: wp-updates-notifier:php${PHP_VERSION:-8.3}-wp${WP_VERSION:-7.1.3}-coverage${WPUN_TOKEN:+-$WPUN_TOKEN}
+        WP_VERSION: ${WP_VERSION:-7.2.0}
+    image: wp-updates-notifier:php${PHP_VERSION:-8.3}-wp${WP_VERSION:-7.2.0}-coverage${WPUN_TOKEN:+-$WPUN_TOKEN}
     volumes:
       - ./build/coverage:/coverage
     environment:

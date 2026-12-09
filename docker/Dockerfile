@@ -3,7 +3,7 @@
 # Dev/test environment for WP Updates Notifier. Docker is the only host requirement.
 #
 #   docker build --target dev      --build-arg PHP_VERSION=7.4 -f docker/Dockerfile .
-#   docker build --target wp-tests --build-arg WP_VERSION=7.1.3 ...   (WordPress test suite)
+#   docker build --target wp-tests --build-arg WP_VERSION=7.2.0 ...   (WordPress test suite)
 #   docker build --target coverage ...                                (adds pcov)
 #   docker build --target wp-tests-coverage ...                       (the WordPress test suite with pcov)
 #   docker build --target site ...                                    (the local site, `make up`)
@@ -23,10 +23,10 @@ FROM php:8.5-cli@sha256:d5e3f03b94966fd65df52b9819c6dde463003b5a32d032698290a0b3
 FROM wordpress:php7.4@sha256:7e46cf3373751b6d62b7a0fc3a7d6686f641a34a2a0eb18947da5375c55fd009 AS wordpress-php-7.4
 FROM wordpress:php8.0@sha256:824689613b4e7b027d0d36f264a53a159d6c7adcf5250539e56efe2940651e19 AS wordpress-php-8.0
 FROM wordpress:php8.1@sha256:f73396626d2f1b89d4c556917c15f55cfcc6b5f80595205516e490f0f04015e4 AS wordpress-php-8.1
-FROM wordpress:php8.2@sha256:7b713d74182855022c853fa70c1101cddf1a13d0f891233871294d8a5ce9aa44 AS wordpress-php-8.2
-FROM wordpress:php8.3@sha256:d42f63cb89ad0eab272c4b393164e63830d0df270009907919f7dcce52b1a20b AS wordpress-php-8.3
-FROM wordpress:php8.4@sha256:edbfa4a140f7c5950435f5737538ad83d25af4661b74b990d7ec1eff3bec99a8 AS wordpress-php-8.4
-FROM wordpress:php8.5@sha256:ce31904fa1e51b73543fa2e35cc8f1747589b2abf48dc747b422749b88b77e9e AS wordpress-php-8.5
+FROM wordpress:php8.2@sha256:30056692133c0d45be69a2d6f9fa274f9f8cbe5d94afab5f8d20bd4a30822f9b AS wordpress-php-8.2
+FROM wordpress:php8.3@sha256:cad5666ec7ba60e52a145a8626ee463aa11bdfc4c256deb700f8fcea597b94ac AS wordpress-php-8.3
+FROM wordpress:php8.4@sha256:d9f2e5d2897bb5339d6c06ffa3c34771f8be3684f521164696456a835d5e7038 AS wordpress-php-8.4
+FROM wordpress:php8.5@sha256:e8e4d6da3258f5922f43b57cc910a17051221201811aa5e858696878bad40a5b AS wordpress-php-8.5
 
 # ---------------------------------------------------------------------------
 # base: PHP + mysqli (WordPress needs it) + Composer
@@ -97,7 +97,7 @@ WORKDIR /app
 # ---------------------------------------------------------------------------
 FROM base AS wp-tests
 
-ARG WP_VERSION=7.1.3
+ARG WP_VERSION=7.2.0
 
 # WordPress's test bootstrap refuses to run without gd.
 RUN apt-get update \

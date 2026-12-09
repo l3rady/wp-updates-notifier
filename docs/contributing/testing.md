@@ -83,7 +83,7 @@ With `FILE` and `FILTER` together, `FILTER` narrows the class, so it is a patter
 
 **Multisite.** The multisite run has the plugin network-activated, as a network has it. A test class that needs the plugin as one site's copy (the dormant mode, or per-site settings) sets `protected $network_activated = false;` in `WPUN_Test_Case`. `set_network_activated()` switches it inside a test.
 
-**CI.** The `wordpress` job in `ci.yml` runs PHP 7.4 to 8.5 on WordPress 7.1.3, single site and multisite, and PHP 7.4 and 8.3 on WordPress 6.7.9, the oldest supported. On a pull request that cannot affect everything it runs fewer legs (PHP 7.4 and 8.5, single site only). The `wordpress-trunk` job runs the suite against WordPress trunk every night, on PHP 7.4 and 8.5. The `random-order` job runs the single-site suite in random order every week and prints the seed.
+**CI.** The `wordpress` job in `ci.yml` runs PHP 7.4 to 8.5 on WordPress 7.2.0, single site and multisite, and PHP 7.4 and 8.3 on WordPress 6.7.9, the oldest supported. On a pull request that cannot affect everything it runs fewer legs (PHP 7.4 and 8.5, single site only). The `wordpress-trunk` job runs the suite against WordPress trunk every night, on PHP 7.4 and 8.5. The `random-order` job runs the single-site suite in random order every week and prints the seed.
 
 ## Coverage
 
@@ -97,7 +97,7 @@ A line that cannot reasonably be tested carries `// coverage-ignore -- reason` o
 
 **The floor.** `COVERAGE_MIN` is set in the `Makefile`; it was measured at 97.99% over both suites when last checked (#640); it stays at 97, as a floor is a whole number rounded down. Try a value without editing the file with `make coverage COVERAGE_MIN=98`. The floor only goes up, and [CONTRIBUTING.md](https://github.com/l3rady/wp-updates-notifier/blob/main/CONTRIBUTING.md) says how to raise it.
 
-**CI.** The `coverage` job in `ci.yml` runs `make coverage` on PHP 8.3 and WordPress 7.1.3 for every pull request that changes code or tests, and keeps the report as the `coverage-report` artifact for 14 days. On a pull request it runs `make coverage BASE=<base commit>`, so a pull request with a changed line that no test runs fails too, and the lines are listed in the job log. It is in `ci-gate`, the required check, so a pull request below the floor or with such a line cannot merge.
+**CI.** The `coverage` job in `ci.yml` runs `make coverage` on PHP 8.3 and WordPress 7.2.0 for every pull request that changes code or tests, and keeps the report as the `coverage-report` artifact for 14 days. On a pull request it runs `make coverage BASE=<base commit>`, so a pull request with a changed line that no test runs fails too, and the lines are listed in the job log. It is in `ci-gate`, the required check, so a pull request below the floor or with such a line cannot merge.
 
 ## Mutation testing
 

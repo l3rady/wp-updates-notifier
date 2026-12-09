@@ -6,7 +6,7 @@
 #   make up                          # local sites on http://localhost:8080 and :8081 (multisite), mail on :8025
 
 PHP_VERSION ?= 8.3
-WP_VERSION  ?= 7.1.3
+WP_VERSION  ?= 7.2.0
 MATRIX      ?= 7.4 8.0 8.1 8.2 8.3 8.4 8.5
 
 export PHP_VERSION

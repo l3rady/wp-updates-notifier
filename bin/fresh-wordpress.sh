@@ -38,9 +38,9 @@ fresh_wordpress() {
 	trap fresh_wordpress_cleanup EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	echo "WordPress ${WP_VERSION:-7.1.3} on PHP $(php -r 'echo PHP_VERSION;')"
+	echo "WordPress ${WP_VERSION:-7.2.0} on PHP $(php -r 'echo PHP_VERSION;')"
 
-	wp core download --version="${WP_VERSION:-7.1.3}" --skip-content
+	wp core download --version="${WP_VERSION:-7.2.0}" --skip-content
 	wp config create --dbname="$dbname" --dbuser=root --dbpass=root --dbhost="${WP_DB_HOST:-db}" --skip-check
 
 	# A database of its own for this run, without needing the mysql client.
