@@ -3,7 +3,7 @@ Contributors: l3rady
 Donate link: {{donate_link}}
 Tags: updates, notifications, email, monitor, multisite
 Requires at least: {{requires_at_least}}
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: {{requires_php}}
 Stable tag: {{stable_tag}}
 License: {{license}}
