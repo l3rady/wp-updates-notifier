@@ -24,6 +24,11 @@ class Site_Health {
 	const SECTION = 'wp-updates-notifier';
 
 	/**
+	 * The priority of the callback that adds the fields of settings groups: after an add-on added its own section.
+	 */
+	const GROUP_PRIORITY = 1000;
+
+	/**
 	 * How many intervals late the scheduled event may be before the check counts as not running.
 	 */
 	const OVERDUE_INTERVALS = 2;
@@ -347,36 +352,83 @@ class Site_Health {
 			)
 		);
 
-		return $this->add_group_sections( $info );
+		return $info;
 	}
 
 	/**
-	 * Add a section for each settings group an add-on registered: the effective value of each field and where it comes from.
+	 * Add the fields of the settings groups an add-on registered to the site info.
 	 *
-	 * A secret shows `set` or `not set`, as it does for channels.
+	 * A group goes in a section of its own, or in the section its `site_health` argument names. A secret shows `set` or `not set`,
+	 * as it does for channels. It runs late, so the section of an add-on exists by then.
 	 *
-	 * @param array<mixed> $info Debug information sections.
+	 * @param mixed $info Debug information sections.
 	 *
-	 * @return array<mixed>
+	 * @return mixed
 	 */
-	private function add_group_sections( array $info ): array {
+	public function add_group_debug_info( $info ) {
+		if ( ! is_array( $info ) ) {
+			return $info;
+		}
+
 		foreach ( $this->groups->all() as $id => $group ) {
+			if ( false === $group['site_health'] ) {
+				continue;
+			}
+
+			$target = (string) $group['site_health'];
+			$label  = $this->mask_text( $group['label'] );
+
 			$fields = array();
-			foreach ( $this->groups->entries( $id ) as $name => $entry ) {
-				$fields[ (string) $name ] = array(
-					'label' => (string) $name,
-					'value' => sprintf( '%s (%s)', $this->report->display_field( $entry['value'], $group['fields'][ $name ] ), $entry['origin'] ),
+			foreach ( $this->group_report( $id ) as $name => $row ) {
+				$key            = '' === $target ? (string) $name : $id . '__' . $name;
+				$fields[ $key ] = array(
+					'label' => '' === $target ? (string) $name : $label . ': ' . $name,
+					'value' => sprintf( '%s (%s)', $row['value'], $row['origin'] ),
 				);
 			}
-			$info[ self::SECTION . '-' . $id ] = $this->mask_emails(
-				array(
-					'label'  => $group['label'],
+
+			if ( '' === $target ) {
+				$info[ self::SECTION . '-' . $id ] = array(
+					'label'  => $label,
 					'fields' => $fields,
-				)
-			);
+				);
+				continue;
+			}
+
+			if ( ! isset( $info[ $target ] ) || ! is_array( $info[ $target ] ) ) {
+				$info[ $target ] = array( 'label' => $label );
+			}
+			$existing                  = isset( $info[ $target ]['fields'] ) && is_array( $info[ $target ]['fields'] ) ? $info[ $target ]['fields'] : array();
+			$info[ $target ]['fields'] = $existing + $fields;
 		}
 
 		return $info;
+	}
+
+	/**
+	 * The report of a settings group: what Site Health shows for each field, with email addresses masked.
+	 *
+	 * @internal Use sc_wpun_settings_group_report().
+	 *
+	 * @param string $group Group id.
+	 *
+	 * @return array<string, array{value: string, origin: string}> By field name, in the order of the fields. Empty for a group that is not registered.
+	 */
+	public function group_report( string $group ): array {
+		$all = $this->groups->all();
+		if ( ! isset( $all[ $group ] ) ) {
+			return array();
+		}
+
+		$report = array();
+		foreach ( $this->groups->entries( $group ) as $name => $entry ) {
+			$report[ (string) $name ] = array(
+				'value'  => $this->mask_text( $this->report->display_field( $entry['value'], $all[ $group ]['fields'][ $name ] ) ),
+				'origin' => $this->mask_text( $entry['origin'] ),
+			);
+		}
+
+		return $report;
 	}
 
 	/**
@@ -393,7 +445,18 @@ class Site_Health {
 			return array_map( array( $this, 'mask_emails' ), $value );
 		}
 
-		return (string) preg_replace( '/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*/', self::REDACTED, $value );
+		return $this->mask_text( $value );
+	}
+
+	/**
+	 * Replace every email address in a string.
+	 *
+	 * @param string $text Text.
+	 *
+	 * @return string
+	 */
+	private function mask_text( string $text ): string {
+		return (string) preg_replace( '/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*/', self::REDACTED, $text );
 	}
 
 	/**

@@ -69,6 +69,7 @@ The id matches `/^[a-z][a-z0-9_]{1,30}$/` and has no `__`. Use your own prefix, 
 | `validate_callback` | `callable( array $clean, array $stored ): array\|WP_Error`, run after the checks of the fields, for checks across fields. Return the values to store, or a `WP_Error`. The error data `field` names the field to put the message on, as for `Channel::validate_settings()`; an error without one is shown in the summary only. |
 | `field_groups` | Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a `label`, and optionally a `description`, `collapsed` and `icon`, as for [channel fields](writing-a-module.md). A field joins one with its `group` key. |
 | `autoload` | Whether the option is loaded on every request. Default `false`. Network options have no autoload. |
+| `site_health` | Where the fields show in Tools, Site Health, Info: `''` (default) for a section of their own, a section key to join one, or `false` for none. See [Site Health](#site-health). |
 
 ### The fields
 
@@ -96,6 +97,7 @@ An unusable value is reported in the configuration test of Site Health and on th
 - `sc_wpun_setting( string $group, string $name )`: the effective value, typed. Use `''` as the group for the plugin's own settings. For an unknown group or field it returns `null` with a `_doing_it_wrong()` notice.
 - `sc_wpun_setting_source( string $group, string $name ): ?string`: where the value comes from, for example `constant SC_WPUN_SETTING_ACME__ENABLED`, or `null` when the stored value or the default is used. It never holds the value.
 - `sc_wpun_channel_field_source( string $instance_id, string $field ): ?string`: the same for a field of a channel instance, so code can trust a value set in code and tell it from one saved in the form.
+- `sc_wpun_settings_group_report( string $group ): array`: what Site Health shows for the group, by field name, as `array( 'value' => …, 'origin' => … )`. A secret is `set` or `not set` and email addresses are masked. Empty for a group that is not registered.
 - `sc_wpun_settings_groups(): array`: the registered groups by id. Each is its arguments with their defaults (an empty `capability` means `sc_wpun_capability()`, an empty `tab_label` means the tab is named after the group) and its `fields`.
 
 Values are cached for the request. A save drops the cache, and so does a new resolution of the configuration, for example after a `switch_blog`.
@@ -132,6 +134,33 @@ add_action(
 	3
 );
 ```
+
+## Site Health
+
+By default the fields of a group are a section of their own in Tools, Site Health, Info, named `wp-updates-notifier-<group>`, with each field's value and where it comes from. Secrets show only `set` or `not set`, and email addresses are masked.
+
+The `site_health` argument changes that:
+
+- A section key (lower case letters, digits, `_` and `-`, up to 64 characters, not starting with `wp-`) puts the fields in that section. If your add-on added the section on `debug_information` at a priority below 1000, the fields are appended to it and nothing else in it changes. If it does not exist, it is created with the label of the group. Each field is keyed `<group>__<field>` and labelled `<group label>: <field>`. A field key already in the section is never replaced.
+- `false` adds nothing. Print the report yourself with `sc_wpun_settings_group_report()`.
+- A value that is not valid is dropped with a notice to the developer, and the default applies.
+
+```php
+add_filter(
+	'debug_information',
+	function ( $info ) {
+		foreach ( sc_wpun_settings_group_report( 'acme' ) as $name => $row ) {
+			$info['acme']['fields'][ $name ] = array(
+				'label' => $name,
+				'value' => $row['value'] . ' (' . $row['origin'] . ')',
+			);
+		}
+		return $info;
+	}
+);
+```
+
+The plugin adds the groups at priority 1000, after most add-ons have added their own sections.
 
 ## Storage and uninstall
 

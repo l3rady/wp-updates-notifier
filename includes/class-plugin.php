@@ -370,6 +370,17 @@ class Plugin {
 	}
 
 	/**
+	 * The Site Health reports.
+	 *
+	 * @internal
+	 *
+	 * @return Site_Health
+	 */
+	public function site_health(): Site_Health {
+		return $this->site_health;
+	}
+
+	/**
 	 * The data of the WP-CLI status and channels commands.
 	 *
 	 * @return Status_Report
@@ -695,6 +706,7 @@ class Plugin {
 			add_filter( 'site_status_tests', array( $this->rejected_channels, 'add_site_health_test' ) ); // Site Health test while a module is refused for needing a newer API.
 			add_filter( 'site_status_tests', array( $this->site_health, 'add_tests' ) ); // Site Health tests of the update check and the channels.
 			add_filter( 'debug_information', array( $this->site_health, 'add_debug_info' ) ); // Settings, schedule and channels in the site info, without secrets or addresses.
+			add_filter( 'debug_information', array( $this->site_health, 'add_group_debug_info' ), Site_Health::GROUP_PRIORITY ); // The fields of settings groups, after an add-on added its own section.
 		}
 		add_action( 'init', array( $this->scheduler, 'maybe_schedule' ) ); // Put the check back on the schedule if it is missing.
 		$this->network_context->on_option_updated( Settings::OPT_FIELD, array( $this->scheduler, 'settings_updated' ) ); // Reschedule when the frequency changes.

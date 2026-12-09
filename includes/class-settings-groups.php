@@ -161,6 +161,23 @@ final class Settings_Groups {
 			$icons[ $key ] = (string) ( $args[ $key ] ?? '' );
 		}
 
+		$site_health = $args['site_health'] ?? '';
+		if ( ! $this->is_site_health_target( $site_health ) ) {
+			_doing_it_wrong(
+				'sc_wpun_register_settings_group',
+				// Same message as for any other argument that is not valid.
+				esc_html(
+					sprintf(
+						// translators: %s: Name of an argument.
+						__( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ),
+						'site_health'
+					)
+				),
+				'3.0.0'
+			);
+			$site_health = '';
+		}
+
 		$this->groups[ $group ] = array(
 			'label'             => $args['label'],
 			'icon'              => $icons['icon'],
@@ -172,6 +189,7 @@ final class Settings_Groups {
 			'validate_callback' => $args['validate_callback'] ?? null,
 			'field_groups'      => $args['field_groups'] ?? array(),
 			'autoload'          => true === ( $args['autoload'] ?? false ),
+			'site_health'       => $site_health,
 			'fields'            => $fields,
 		);
 
@@ -182,6 +200,21 @@ final class Settings_Groups {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether a value is a valid `site_health` argument: `false`, an empty string, or a section key that is not core's.
+	 *
+	 * @param mixed $value The argument.
+	 *
+	 * @return bool
+	 */
+	private function is_site_health_target( $value ): bool {
+		if ( false === $value || '' === $value ) {
+			return true;
+		}
+
+		return is_string( $value ) && 1 === preg_match( '/^[a-z0-9_-]{1,64}$/D', $value ) && 0 !== strpos( $value, 'wp-' );
 	}
 
 	/**

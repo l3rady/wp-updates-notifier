@@ -53,6 +53,7 @@ class Test_Contract extends WPUN_Test_Case {
 			'sc_wpun_setting_source',
 			'sc_wpun_channel_field_source',
 			'sc_wpun_settings_groups',
+			'sc_wpun_settings_group_report',
 			'sc_wpun_delete_settings_group',
 			'sc_wpun_capability',
 			'sc_wpun_mute_capability',
@@ -76,7 +77,7 @@ class Test_Contract extends WPUN_Test_Case {
 		$declared = $matches[1];
 
 		$this->assertTrue( class_exists( 'SC_WP_Updates_Notifier', false ) );
-		$this->assertCount( 27, $declared );
+		$this->assertCount( 28, $declared );
 		foreach ( $declared as $name ) {
 			$this->assertTrue( function_exists( $name ), $name . '() is not defined.' );
 		}

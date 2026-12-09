@@ -31,6 +31,13 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 	private $shared;
 
 	/**
+	 * The plugin's own Site Health reports, put back after each test.
+	 *
+	 * @var Site_Health
+	 */
+	private $shared_health;
+
+	/**
 	 * The notices to the developer so far.
 	 *
 	 * @var string[]
@@ -43,8 +50,9 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 	public function set_up() {
 		parent::set_up();
 
-		$this->shared  = sc_wpun()->settings_groups();
-		$this->notices = array();
+		$this->shared        = sc_wpun()->settings_groups();
+		$this->shared_health = sc_wpun()->site_health();
+		$this->notices       = array();
 		$this->set_groups( new Settings_Groups( sc_wpun()->config(), sc_wpun()->channels(), sc_wpun()->settings(), sc_wpun()->network_context() ) );
 		$this->save_settings();
 
@@ -61,6 +69,7 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 	 */
 	public function tear_down() {
 		$this->set_groups( $this->shared );
+		$this->set_health( $this->shared_health );
 		foreach ( array( 'SC_WPUN_LOAD_FROM_ENV', 'SC_WPUN_SETTING_ENVG__TOKEN', 'SC_WPUN_SETTING_ENVH__TOKEN' ) as $name ) {
 			putenv( $name );
 			unset( $_ENV[ $name ] );
@@ -77,6 +86,20 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 		$property = new ReflectionProperty( sc_wpun(), 'settings_groups' );
 		$property->setAccessible( true );
 		$property->setValue( sc_wpun(), $groups );
+
+		$plugin = sc_wpun();
+		$this->set_health( new Site_Health( $plugin->settings(), $plugin->state(), $plugin->channel_store(), new Config_Report( $plugin->config(), $plugin->settings(), $plugin->channel_store(), $groups ), $plugin->status_report(), $groups ) );
+	}
+
+	/**
+	 * Swap the Site Health reports the plugin hands out.
+	 *
+	 * @param Site_Health $health Reports.
+	 */
+	private function set_health( Site_Health $health ) {
+		$property = new ReflectionProperty( sc_wpun(), 'site_health' );
+		$property->setAccessible( true );
+		$property->setValue( sc_wpun(), $health );
 	}
 
 	/**
@@ -1350,7 +1373,7 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 
 		$plugin = sc_wpun();
 		$health = new Site_Health( $plugin->settings(), $plugin->state(), $plugin->channel_store(), new Config_Report( $plugin->config(), $plugin->settings(), $plugin->channel_store(), $plugin->settings_groups() ), $plugin->status_report(), $plugin->settings_groups() );
-		$info   = $health->add_debug_info( array() );
+		$info   = $health->add_group_debug_info( $health->add_debug_info( array() ) );
 
 		$section = $info[ Site_Health::SECTION . '-infog' ];
 		$this->assertSame( 'Info group', $section['label'] );
@@ -1361,6 +1384,241 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 		$this->assertSame( 'yes (default)', $section['fields']['enabled']['value'] );
 		$this->assertStringNotContainsString( self::SECRET, wp_json_encode( $info ) );
 		$this->assertArrayHasKey( Site_Health::SECTION, $info );
+	}
+
+	/**
+	 * Register groups with a text field and a secret, with a site_health argument, and store values in them.
+	 *
+	 * The registration action fires once, so all the groups of a test go in one call.
+	 *
+	 * @param array $groups Site_health argument by group id; null leaves it out.
+	 */
+	private function register_for_health( array $groups ) {
+		$this->in_action(
+			function () use ( $groups ) {
+				foreach ( $groups as $group => $site_health ) {
+					$args = array( 'label' => 'Label ' . $group );
+					if ( null !== $site_health ) {
+						$args['site_health'] = $site_health;
+					}
+					sc_wpun_register_settings_group( $group, $args, $this->text_fields() );
+				}
+			}
+		);
+		foreach ( array_keys( $groups ) as $group ) {
+			sc_wpun()->settings_groups()->save(
+				$group,
+				array(
+					'name'  => 'ops@example.org',
+					'token' => self::SECRET,
+				)
+			);
+		}
+	}
+
+	/**
+	 * What the group callback adds to some sections.
+	 *
+	 * @param array $info Sections.
+	 * @return array
+	 */
+	private function group_info( array $info = array() ) {
+		return sc_wpun()->site_health()->add_group_debug_info( $info );
+	}
+
+	/**
+	 * Without the argument a group has a section of its own.
+	 */
+	public function test_the_site_health_argument_defaults_to_a_section_of_the_group() {
+		$this->register_for_health( array( 'shdef' => null ) );
+		$this->assertSame( '', sc_wpun_settings_groups()['shdef']['site_health'] );
+
+		$info = $this->group_info();
+
+		$this->assertSame( array( Site_Health::SECTION . '-shdef' ), array_keys( $info ) );
+		$this->assertSame( 'Label shdef', $info[ Site_Health::SECTION . '-shdef' ]['label'] );
+		$this->assertSame( 'name', $info[ Site_Health::SECTION . '-shdef' ]['fields']['name']['label'] );
+	}
+
+	/**
+	 * A named section that exists gets the fields added, and keeps all else.
+	 */
+	public function test_a_named_section_that_exists_gets_the_fields_appended() {
+		$this->register_for_health( array( 'shapp' => 'acme' ) );
+		$existing = array(
+			'acme' => array(
+				'label'       => 'Acme add-on',
+				'description' => 'Described',
+				'show_count'  => true,
+				'private'     => true,
+				'fields'      => array(
+					'version' => array(
+						'label' => 'Version',
+						'value' => '1.0',
+					),
+				),
+			),
+		);
+
+		$info = $this->group_info( $existing );
+
+		$this->assertSame( array( 'acme' ), array_keys( $info ) );
+		$this->assertSame( 'Acme add-on', $info['acme']['label'] );
+		$this->assertSame( 'Described', $info['acme']['description'] );
+		$this->assertTrue( $info['acme']['show_count'] );
+		$this->assertTrue( $info['acme']['private'] );
+		$this->assertSame( array( 'version', 'shapp__name', 'shapp__token' ), array_keys( $info['acme']['fields'] ) );
+		$this->assertSame( 'Label shapp: token', $info['acme']['fields']['shapp__token']['label'] );
+		$this->assertSame( 'set (database)', $info['acme']['fields']['shapp__token']['value'] );
+	}
+
+	/**
+	 * A named section that does not exist is made with the label of the group.
+	 */
+	public function test_a_named_section_that_does_not_exist_is_created() {
+		$this->register_for_health( array( 'shnew' => 'fresh-1_x' ) );
+
+		$info = $this->group_info();
+
+		$this->assertSame( array( 'fresh-1_x' ), array_keys( $info ) );
+		$this->assertSame( 'Label shnew', $info['fresh-1_x']['label'] );
+		$this->assertSame( array( 'shnew__name', 'shnew__token' ), array_keys( $info['fresh-1_x']['fields'] ) );
+	}
+
+	/**
+	 * Two groups share a section without a clash, and an existing field is never replaced.
+	 */
+	public function test_groups_in_one_section_do_not_collide() {
+		$this->register_for_health(
+			array(
+				'shone' => 'shared',
+				'shtwo' => 'shared',
+			)
+		);
+		$mine = array(
+			'label' => 'Mine',
+			'value' => 'kept',
+		);
+
+		$info = $this->group_info(
+			array(
+				'shared' => array(
+					'label'  => 'Shared',
+					'fields' => array( 'shone__name' => $mine ),
+				),
+			)
+		);
+
+		$this->assertSame( array( 'shone__name', 'shone__token', 'shtwo__name', 'shtwo__token' ), array_keys( $info['shared']['fields'] ) );
+		$this->assertSame( $mine, $info['shared']['fields']['shone__name'] );
+		$this->assertSame( 'Label shtwo: name', $info['shared']['fields']['shtwo__name']['label'] );
+	}
+
+	/**
+	 * A non-array is handed back.
+	 */
+	public function test_the_group_callback_hands_back_what_is_not_an_array() {
+		$this->assertSame( 'x', sc_wpun()->site_health()->add_group_debug_info( 'x' ) );
+	}
+
+	/**
+	 * False adds nothing, and the report still has the values the default section shows.
+	 */
+	public function test_site_health_false_adds_nothing_and_the_report_matches() {
+		$this->register_for_health(
+			array(
+				'shoff' => false,
+				'shon'  => null,
+			)
+		);
+
+		$info   = $this->group_info();
+		$report = sc_wpun_settings_group_report( 'shoff' );
+
+		$this->assertSame( array( Site_Health::SECTION . '-shon' ), array_keys( $info ) );
+		$this->assertFalse( sc_wpun_settings_groups()['shoff']['site_health'] );
+		$this->assertSame( array( 'name', 'token' ), array_keys( $report ) );
+		$this->assertSame(
+			array(
+				'value'  => 'set',
+				'origin' => 'database',
+			),
+			$report['token']
+		);
+		$this->assertSame( $report['name']['value'] . ' (' . $report['name']['origin'] . ')', $info[ Site_Health::SECTION . '-shon' ]['fields']['name']['value'] );
+	}
+
+	/**
+	 * The report masks email addresses, and does not have the secret.
+	 */
+	public function test_the_report_masks_emails_and_secrets() {
+		$this->register_for_health( array( 'shrep' => null ) );
+
+		$report = sc_wpun_settings_group_report( 'shrep' );
+
+		$this->assertSame( Site_Health::REDACTED, $report['name']['value'] );
+		$this->assertStringNotContainsString( self::SECRET, wp_json_encode( $report ) );
+	}
+
+	/**
+	 * A group that is not registered has no report, and no notice.
+	 */
+	public function test_the_report_of_an_unknown_group_is_empty() {
+		$this->assertSame( array(), sc_wpun_settings_group_report( 'nothere' ) );
+		$this->assertSame( array(), $this->notices );
+	}
+
+	/**
+	 * A value that is not valid is told, and the default applies.
+	 *
+	 * @dataProvider bad_site_health_values
+	 *
+	 * @param mixed $value The argument.
+	 */
+	public function test_a_bad_site_health_value_is_dropped( $value ) {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$messages = &$this->registration_messages();
+
+		$this->assertTrue( $this->register( 'shbad', $this->text_fields(), array( 'site_health' => $value ) ) );
+
+		$this->assertSame( '', sc_wpun_settings_groups()['shbad']['site_health'] );
+		$this->assertCount( 1, $messages );
+		$this->assertStringContainsString( 'site_health', $messages[0] );
+		$this->assertSame( array( Site_Health::SECTION . '-shbad' ), array_keys( $this->group_info() ) );
+	}
+
+	/**
+	 * Values the argument does not take.
+	 *
+	 * @return array
+	 */
+	public function bad_site_health_values() {
+		return array(
+			'upper case and space' => array( 'Bad Key' ),
+			'core prefix'          => array( 'wp-core' ),
+			'true'                 => array( true ),
+			'int'                  => array( 5 ),
+			'array'                => array( array( 'acme' ) ),
+			'too long'             => array( str_repeat( 'a', 65 ) ),
+			'new line at the end'  => array( "acme\n" ),
+		);
+	}
+
+	/**
+	 * The longest key is accepted.
+	 */
+	public function test_a_64_character_site_health_key_is_accepted() {
+		$this->register_for_health( array( 'shlong' => str_repeat( 'a', 64 ) ) );
+
+		$this->assertSame( str_repeat( 'a', 64 ), sc_wpun_settings_groups()['shlong']['site_health'] );
+	}
+
+	/**
+	 * The group fields are added late, after an add-on's own section.
+	 */
+	public function test_the_group_callback_runs_late() {
+		$this->assertSame( Site_Health::GROUP_PRIORITY, has_filter( 'debug_information', array( $this->shared_health, 'add_group_debug_info' ) ) );
+		$this->assertSame( 1000, Site_Health::GROUP_PRIORITY );
 	}
 
 	/**

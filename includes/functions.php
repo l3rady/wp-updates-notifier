@@ -126,6 +126,12 @@ if ( ! function_exists( 'sc_wpun_register_settings_group' ) ) {
 	 * - `validate_callback` (callable): `( array $clean, array $stored ): array|WP_Error`, a check across fields after the checks of the fields.
 	 * - `field_groups` (array): sub-groups inside the panel, as `Channel::get_field_groups()` has them.
 	 * - `autoload` (bool): whether the option is loaded on every request. Default false.
+	 * - `site_health` (string|false): where the fields appear in Tools, Site Health, Info. Default `''`: a section of their own,
+	 *   `wp-updates-notifier-<group>`. A section key (`/^[a-z0-9_-]{1,64}$/`, not starting with `wp-`) adds the fields, as
+	 *   `<group>__<field>` labelled `<group label>: <field>`, to that section: the one your add-on added on `debug_information`
+	 *   at a priority below 1000, or a new one labelled with the group's label. `false` adds nothing, for an add-on that prints
+	 *   the report itself with sc_wpun_settings_group_report(). One that is not valid is dropped with a notice to the developer,
+	 *   and the group is still registered.
 	 *
 	 * Each of the `$fields` is a field schema as `Channel::get_fields()` has them, plus `on_invalid` (the value to use when a source
 	 * supplies a value that cannot be used for the field, instead of the stored value) and `constant_first` (read the constant
@@ -242,7 +248,7 @@ if ( ! function_exists( 'sc_wpun_settings_groups' ) ) {
 	 * The registered settings groups, for an add-on's own reports.
 	 *
 	 * Fires `sc_wpun_register_settings` if nothing has yet. Each group is an array of its arguments, with their defaults
-	 * (`label`, `description`, `tab`, `tab_label`, `capability`, `validate_callback`, `field_groups`, `autoload`), and `fields`,
+	 * (`label`, `description`, `tab`, `tab_label`, `capability`, `validate_callback`, `field_groups`, `autoload`, `site_health`), and `fields`,
 	 * the field schemas as registered. An empty `capability` means sc_wpun_capability(), and an empty `tab_label` means the
 	 * tab is labelled by the group's label.
 	 *
@@ -252,6 +258,39 @@ if ( ! function_exists( 'sc_wpun_settings_groups' ) ) {
 	 */
 	function sc_wpun_settings_groups(): array {
 		return sc_wpun()->settings_groups()->all();
+	}
+}
+
+if ( ! function_exists( 'sc_wpun_settings_group_report' ) ) { // coverage-ignore -- Runs when the file loads, before coverage starts.
+	/**
+	 * The report of a settings group, for an add-on that prints it in its own Site Health section.
+	 *
+	 * It is what Site Health shows for the group: the effective value of each field and where it comes from. A secret is `set`
+	 * or `not set`, and email addresses are masked.
+	 *
+	 *     add_filter(
+	 *         'debug_information',
+	 *         function ( $info ) {
+	 *             foreach ( sc_wpun_settings_group_report( 'acme' ) as $name => $row ) {
+	 *                 $info['acme']['fields'][ $name ] = array(
+	 *                     'label' => $name,
+	 *                     'value' => $row['value'] . ' (' . $row['origin'] . ')',
+	 *                 );
+	 *             }
+	 *             return $info;
+	 *         }
+	 *     );
+	 *
+	 * @since 3.0.0
+	 *
+	 * @param string $group The group id.
+	 *
+	 * @return array<string, array{value: string, origin: string}> By field name, in the order of the fields. `origin` is `database`,
+	 *                                                              `default` or the label of the source. Empty for a group that is
+	 *                                                              not registered.
+	 */
+	function sc_wpun_settings_group_report( string $group ): array {
+		return sc_wpun()->site_health()->group_report( $group );
 	}
 }
 
