@@ -1605,6 +1605,104 @@ class Test_Settings_Groups extends WPUN_Test_Case {
 	}
 
 	/**
+	 * The settings_page argument defaults to true.
+	 */
+	public function test_the_settings_page_argument_defaults_to_true() {
+		$this->register( 'spdef', $this->text_fields() );
+
+		$this->assertTrue( sc_wpun_settings_groups()['spdef']['settings_page'] );
+	}
+
+	/**
+	 * A value that is not a bool is told, and the default applies.
+	 *
+	 * @dataProvider bad_settings_page_values
+	 *
+	 * @param mixed $value The argument.
+	 */
+	public function test_a_bad_settings_page_value_is_dropped( $value ) {
+		$this->setExpectedIncorrectUsage( 'sc_wpun_register_settings_group' );
+		$messages = &$this->registration_messages();
+
+		$this->assertTrue( $this->register( 'spbad', $this->text_fields(), array( 'settings_page' => $value ) ) );
+
+		$this->assertTrue( sc_wpun_settings_groups()['spbad']['settings_page'] );
+		$this->assertCount( 1, $messages );
+		$this->assertStringContainsString( 'settings_page', $messages[0] );
+	}
+
+	/**
+	 * Values the argument does not take. An explicit null counts as missing.
+	 *
+	 * @return array
+	 */
+	public function bad_settings_page_values() {
+		return array(
+			'string' => array( 'no' ),
+			'zero'   => array( 0 ),
+			'one'    => array( 1 ),
+			'array'  => array( array() ),
+		);
+	}
+
+	/**
+	 * The argument does not change what Site Health shows.
+	 *
+	 * @dataProvider site_health_targets
+	 *
+	 * @param string|false $site_health The site_health argument.
+	 */
+	public function test_settings_page_false_leaves_site_health_alone( $site_health ) {
+		$this->in_action(
+			static function () use ( $site_health ) {
+				$fields = array(
+					'name' => array(
+						'type'    => 'text',
+						'default' => 'fallback',
+					),
+				);
+				$args   = array( 'site_health' => $site_health );
+				sc_wpun_register_settings_group(
+					'sphid',
+					$args + array(
+						'label'         => 'Hidden',
+						'settings_page' => false,
+					),
+					$fields
+				);
+				sc_wpun_register_settings_group( 'spshown', $args + array( 'label' => 'Shown' ), $fields );
+			}
+		);
+		$info = $this->group_info();
+
+		$this->assertTrue( sc_wpun_settings_groups()['spshown']['settings_page'] );
+		$this->assertFalse( sc_wpun_settings_groups()['sphid']['settings_page'] );
+		$this->assertSame( 'fallback', sc_wpun_setting( 'sphid', 'name' ) );
+		$this->assertSame( sc_wpun_settings_group_report( 'spshown' ), sc_wpun_settings_group_report( 'sphid' ) );
+		if ( false === $site_health ) {
+			$this->assertSame( array(), $info );
+		} elseif ( '' === $site_health ) {
+			$this->assertSame( array( Site_Health::SECTION . '-sphid', Site_Health::SECTION . '-spshown' ), array_keys( $info ) );
+			$this->assertSame( array( 'name' ), array_keys( $info[ Site_Health::SECTION . '-sphid' ]['fields'] ) );
+		} else {
+			$this->assertSame( array( 'sphid__name', 'spshown__name' ), array_keys( $info[ $site_health ]['fields'] ) );
+		}
+	}
+
+	/**
+	 * The site_health values to try.
+	 *
+	 * @return array
+	 */
+	public function site_health_targets() {
+		return array(
+			'own section' => array( '' ),
+			'a key'       => array( 'acme-health' ),
+			'none'        => array( false ),
+		);
+	}
+
+	/**
 	 * The longest key is accepted.
 	 */
 	public function test_a_64_character_site_health_key_is_accepted() {

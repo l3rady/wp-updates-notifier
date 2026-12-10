@@ -144,18 +144,7 @@ final class Settings_Groups {
 		);
 		foreach ( array_keys( $icons ) as $key ) {
 			if ( isset( $args[ $key ] ) && ! Admin\Form_Parts::is_icon( $args[ $key ] ) ) {
-				_doing_it_wrong(
-					'sc_wpun_register_settings_group',
-					// Same message as for any other argument that is not valid.
-					esc_html(
-						sprintf(
-							// translators: %s: Name of an argument.
-							__( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ),
-							$key
-						)
-					),
-					'3.0.0'
-				);
+				$this->drop_argument( $key );
 				continue;
 			}
 			$icons[ $key ] = (string) ( $args[ $key ] ?? '' );
@@ -163,19 +152,14 @@ final class Settings_Groups {
 
 		$site_health = $args['site_health'] ?? '';
 		if ( ! $this->is_site_health_target( $site_health ) ) {
-			_doing_it_wrong(
-				'sc_wpun_register_settings_group',
-				// Same message as for any other argument that is not valid.
-				esc_html(
-					sprintf(
-						// translators: %s: Name of an argument.
-						__( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ),
-						'site_health'
-					)
-				),
-				'3.0.0'
-			);
+			$this->drop_argument( 'site_health' );
 			$site_health = '';
+		}
+
+		$settings_page = $args['settings_page'] ?? true;
+		if ( ! is_bool( $settings_page ) ) {
+			$this->drop_argument( 'settings_page' );
+			$settings_page = true;
 		}
 
 		$this->groups[ $group ] = array(
@@ -190,6 +174,7 @@ final class Settings_Groups {
 			'field_groups'      => $args['field_groups'] ?? array(),
 			'autoload'          => true === ( $args['autoload'] ?? false ),
 			'site_health'       => $site_health,
+			'settings_page'     => $settings_page,
 			'fields'            => $fields,
 		);
 
@@ -504,8 +489,30 @@ final class Settings_Groups {
 	private function args_problem( array $args ): ?string {
 		$bad = $this->bad_argument( $args );
 
+		return null === $bad ? null : $this->bad_argument_message( $bad );
+	}
+
+	/**
+	 * The message for an argument of a group that is missing or not valid.
+	 *
+	 * @param string $key Name of the argument.
+	 *
+	 * @return string
+	 */
+	private function bad_argument_message( string $key ): string {
 		// translators: %s: Name of an argument.
-		return null === $bad ? null : sprintf( __( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ), $bad );
+		return sprintf( __( 'The "%s" argument of a settings group is missing or not valid.', 'wp-updates-notifier' ), $key );
+	}
+
+	/**
+	 * Tell the developer an optional argument of a group was dropped because it is not valid. The group still registers.
+	 *
+	 * @param string $key Name of the argument.
+	 *
+	 * @return void
+	 */
+	private function drop_argument( string $key ): void {
+		_doing_it_wrong( 'sc_wpun_register_settings_group', esc_html( $this->bad_argument_message( $key ) ), '3.0.0' );
 	}
 
 	/**

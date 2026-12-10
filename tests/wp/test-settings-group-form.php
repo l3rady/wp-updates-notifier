@@ -545,6 +545,214 @@ class Test_Settings_Group_Form extends WPUN_Test_Case {
 	}
 
 	/**
+	 * By default a group is drawn, a code-only field that is supplied with it.
+	 */
+	public function test_a_group_is_drawn_by_default() {
+		define( 'SC_WPUN_SETTING_SPDEF__ENABLED', false );
+		$this->admin();
+		$this->register( array( 'spdef' => array( 'fields' => $this->fields( $this->code_only() ) ) ) );
+
+		$this->assertTrue( sc_wpun_settings_groups()['spdef']['settings_page'] );
+		$this->assertSame( 1, $this->xpath( $this->html() )->query( '//*[@id="sc_wpun_group_spdef_enabled"]' )->length );
+	}
+
+	/**
+	 * A code-only boolean field.
+	 *
+	 * @return array
+	 */
+	private function code_only() {
+		return array(
+			'enabled' => array(
+				'type'    => 'boolean',
+				'default' => true,
+				'storage' => false,
+			),
+		);
+	}
+
+	/**
+	 * A group that is not on the settings screen has no panel, even while a constant supplies a code-only value, and still resolves.
+	 */
+	public function test_a_hidden_general_group_has_no_panel_and_still_resolves() {
+		define( 'SC_WPUN_SETTING_SPHID__ENABLED', false );
+		$this->admin();
+		$this->register(
+			array(
+				'sphid' => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields( $this->code_only() ),
+				),
+			)
+		);
+
+		$html = $this->html();
+
+		$this->assertStringNotContainsString( 'sc_wpun_group_sphid', $html );
+		$this->assertSame( 0, $this->xpath( $html )->query( '//div[@class="sc-wpun-group"]' )->length );
+		$this->assertFalse( sc_wpun_setting( 'sphid', 'enabled' ) );
+		$this->assertSame( 'constant SC_WPUN_SETTING_SPHID__ENABLED', sc_wpun_setting_source( 'sphid', 'enabled' ) );
+	}
+
+	/**
+	 * A tab only hidden groups ask for is not listed, hooked or known.
+	 */
+	public function test_a_tab_of_hidden_groups_does_not_exist() {
+		$this->admin();
+		$this->register(
+			array(
+				'sphid' => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'tab'           => 'hid-tab',
+						'tab_label'     => 'Hidden tab',
+						'tab_icon'      => 'dashicons-hammer',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		sc_wpun()->settings_page()->admin_settings_init();
+
+		$this->assertArrayNotHasKey( 'hid-tab', sc_wpun()->settings_group_form()->tab_labels() );
+		$this->assertArrayNotHasKey( 'hid-tab', sc_wpun()->settings_group_form()->tab_icons() );
+		$this->assertArrayNotHasKey( 'hid-tab', sc_wpun()->settings_page()->tabs() );
+		$this->assertFalse( has_action( 'sc_wpun_settings_tab_hid-tab' ) );
+		$this->assertFalse( sc_wpun()->settings_group_form()->has_tab( 'hid-tab' ) );
+	}
+
+	/**
+	 * A tab shared by a hidden and a visible group draws the visible one only, with the button, and the hidden group names nothing.
+	 */
+	public function test_a_shared_tab_draws_the_visible_group_only() {
+		$this->admin();
+		$this->register(
+			array(
+				'sphid'   => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'tab'           => 'mixed',
+						'tab_label'     => 'Hidden label',
+						'tab_icon'      => 'dashicons-hammer',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+				'spshown' => array(
+					'args'   => array(
+						'label' => 'Shown',
+						'tab'   => 'mixed',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+
+		$this->assertSame( array( 'mixed' => 'Shown' ), sc_wpun()->settings_group_form()->tab_labels() );
+		$this->assertSame( array(), sc_wpun()->settings_group_form()->tab_icons() );
+
+		$xpath = $this->xpath( $this->html( 'mixed' ) );
+
+		$this->assertSame( 0, $xpath->query( '//div[@id="sc_wpun_group_sphid"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//div[@id="sc_wpun_group_spshown"]' )->length );
+		$this->assertSame( 1, $xpath->query( self::FORM . '//input[@type="submit"]' )->length );
+	}
+
+	/**
+	 * A tab whose only visible group cannot be saved has no button, whatever hidden groups it has.
+	 */
+	public function test_a_hidden_group_does_not_give_a_tab_a_button() {
+		$this->admin();
+		$this->register(
+			array(
+				'sphid'   => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'tab'           => 'mixed',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+				'spshown' => array(
+					'args'   => array(
+						'label'      => 'Shown',
+						'tab'        => 'mixed',
+						'capability' => 'manage_acme_settings',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+
+		$this->assertSame( 0, $this->xpath( $this->html( 'mixed' ) )->query( '//input[@type="submit"]' )->length );
+	}
+
+	/**
+	 * Values posted for a hidden group are ignored, on General and on a tab, and the visible groups still save.
+	 */
+	public function test_posting_for_a_hidden_group_stores_nothing() {
+		$this->admin();
+		$this->register(
+			array(
+				'sphid'  => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+				'sphid2' => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'tab'           => 'mixed',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+				'spgen'  => array( 'fields' => $this->fields() ),
+				'sptab'  => array(
+					'args'   => array(
+						'label' => 'Shown',
+						'tab'   => 'mixed',
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+		$posted = array(
+			'sphid'  => array(
+				'name'  => 'x',
+				'limit' => '99',
+			),
+			'sphid2' => array( 'name' => 'x' ),
+			'spgen'  => array( 'name' => 'general' ),
+			'sptab'  => array( 'name' => 'tab' ),
+		);
+
+		$this->post( $posted, array( 'frequency' => 'daily' ) );
+		$this->save();
+		$this->assertFalse( $this->stored( 'sphid' ) );
+		$this->assertFalse( $this->stored( 'sphid2' ) );
+		$this->assertFalse( $this->stored( 'sptab' ) );
+		$this->assertSame( 'general', $this->stored( 'spgen' )['name'] );
+		$this->assertSame( array( 'spgen' ), array_column( $this->saved, 0 ) );
+
+		$this->saved = array();
+		$this->post( $posted, array(), 'mixed' );
+		$this->save();
+		$this->assertFalse( $this->stored( 'sphid' ) );
+		$this->assertFalse( $this->stored( 'sphid2' ) );
+		$this->assertSame( 'tab', $this->stored( 'sptab' )['name'] );
+		$this->assertSame( array( 'sptab' ), array_column( $this->saved, 0 ) );
+	}
+
+	/**
 	 * Field groups are fieldsets; a collapsed one is a details element; applies_when has its note.
 	 */
 	public function test_field_groups_and_applies_when_notes() {
@@ -1893,5 +2101,44 @@ class Test_Settings_Group_Form extends WPUN_Test_Case {
 		$this->assertStringContainsString( 'network/', $url );
 		$this->assertSame( array( 'name' => 'net' ), get_site_option( 'sc_wpun_settings_acme' ) );
 		$this->assertSame( 'daily', $this->frequency() );
+	}
+
+	/**
+	 * In network mode a hidden group is not drawn and its posted values are not stored.
+	 */
+	public function test_network_mode_ignores_a_hidden_group() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$this->set_network_activated( true );
+		$this->admin();
+		grant_super_admin( get_current_user_id() );
+		$this->register(
+			array(
+				'acme'  => array( 'fields' => $this->fields() ),
+				'sphid' => array(
+					'args'   => array(
+						'label'         => 'Hidden',
+						'settings_page' => false,
+					),
+					'fields' => $this->fields(),
+				),
+			)
+		);
+		sc_wpun_settings_groups();
+
+		$this->assertStringNotContainsString( 'sc_wpun_group_sphid', $this->html() );
+
+		$this->post(
+			array(
+				'acme'  => array( 'name' => 'net' ),
+				'sphid' => array( 'name' => 'hidden' ),
+			),
+			array( 'frequency' => 'daily' )
+		);
+		$this->save();
+
+		$this->assertSame( array( 'name' => 'net' ), get_site_option( 'sc_wpun_settings_acme' ) );
+		$this->assertFalse( get_site_option( 'sc_wpun_settings_sphid' ) );
 	}
 }

@@ -132,6 +132,10 @@ if ( ! function_exists( 'sc_wpun_register_settings_group' ) ) {
 	 *   at a priority below 1000, or a new one labelled with the group's label. `false` adds nothing, for an add-on that prints
 	 *   the report itself with sc_wpun_settings_group_report(). One that is not valid is dropped with a notice to the developer,
 	 *   and the group is still registered.
+	 * - `settings_page` (bool): whether the group is drawn on the settings screen. Default true. False keeps it off the screen: no
+	 *   panel, no tab, no save button, and posted values are ignored. `tab`, `tab_label` and `tab_icon` are then ignored. Its values still
+	 *   resolve, and Site Health follows `site_health`. One that is not a bool is dropped with a notice to the developer, and the
+	 *   default applies.
 	 *
 	 * Each of the `$fields` is a field schema as `Channel::get_fields()` has them, plus `on_invalid` (the value to use when a source
 	 * supplies a value that cannot be used for the field, instead of the stored value) and `constant_first` (read the constant
@@ -248,7 +252,7 @@ if ( ! function_exists( 'sc_wpun_settings_groups' ) ) {
 	 * The registered settings groups, for an add-on's own reports.
 	 *
 	 * Fires `sc_wpun_register_settings` if nothing has yet. Each group is an array of its arguments, with their defaults
-	 * (`label`, `description`, `tab`, `tab_label`, `capability`, `validate_callback`, `field_groups`, `autoload`, `site_health`), and `fields`,
+	 * (`label`, `description`, `tab`, `tab_label`, `capability`, `validate_callback`, `field_groups`, `autoload`, `site_health`, `settings_page`), and `fields`,
 	 * the field schemas as registered. An empty `capability` means sc_wpun_capability(), and an empty `tab_label` means the
 	 * tab is labelled by the group's label.
 	 *

@@ -52,7 +52,7 @@ class Settings_Group_Form {
 	public function tab_labels(): array {
 		$tabs = array();
 		foreach ( $this->groups->all() as $group ) {
-			if ( 'general' === $group['tab'] ) {
+			if ( 'general' === $group['tab'] || false === $group['settings_page'] ) {
 				continue;
 			}
 			if ( ! isset( $tabs[ $group['tab'] ] ) || ( '' !== $group['tab_label'] && ! $tabs[ $group['tab'] ]['explicit'] ) ) {
@@ -79,7 +79,7 @@ class Settings_Group_Form {
 	public function tab_icons(): array {
 		$icons = array();
 		foreach ( $this->groups->all() as $group ) {
-			if ( 'general' !== $group['tab'] && '' !== $group['tab_icon'] && ! isset( $icons[ $group['tab'] ] ) ) {
+			if ( 'general' !== $group['tab'] && false !== $group['settings_page'] && '' !== $group['tab_icon'] && ! isset( $icons[ $group['tab'] ] ) ) {
 				$icons[ $group['tab'] ] = $group['tab_icon'];
 			}
 		}
@@ -180,7 +180,7 @@ class Settings_Group_Form {
 	 */
 	public function render_groups( string $tab, array $round ): void {
 		foreach ( $this->groups->all() as $id => $group ) {
-			if ( $tab === $group['tab'] ) {
+			if ( $this->is_on_tab( $group, $tab ) ) {
 				$this->render_group( (string) $id, $group, $round );
 			}
 		}
@@ -195,12 +195,24 @@ class Settings_Group_Form {
 	 */
 	private function may_save_any( string $tab ): bool {
 		foreach ( $this->groups->all() as $group ) {
-			if ( $tab === $group['tab'] && $this->may_save( $group ) ) {
+			if ( $this->is_on_tab( $group, $tab ) && $this->may_save( $group ) ) {
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a group is drawn, and saved, on a tab. A group kept off the settings screen is on none.
+	 *
+	 * @param array<string, mixed> $group The group.
+	 * @param string               $tab   Tab slug.
+	 *
+	 * @return bool
+	 */
+	private function is_on_tab( array $group, string $tab ): bool {
+		return false !== $group['settings_page'] && $tab === $group['tab'];
 	}
 
 	/**
@@ -331,7 +343,7 @@ class Settings_Group_Form {
 			'errors' => array(),
 		);
 		foreach ( $this->groups->all() as $id => $group ) {
-			if ( $tab !== $group['tab'] || ! $this->may_save( $group ) ) {
+			if ( ! $this->is_on_tab( $group, $tab ) || ! $this->may_save( $group ) ) {
 				continue;
 			}
 

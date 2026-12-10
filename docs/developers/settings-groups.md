@@ -70,6 +70,7 @@ The id matches `/^[a-z][a-z0-9_]{1,30}$/` and has no `__`. Use your own prefix, 
 | `field_groups` | Panels of their own for some of the fields, drawn after the group's panel, never inside it: an array by id of arrays with a `label`, and optionally a `description`, `collapsed` and `icon`, as for [channel fields](writing-a-module.md). A field joins one with its `group` key. |
 | `autoload` | Whether the option is loaded on every request. Default `false`. Network options have no autoload. |
 | `site_health` | Where the fields show in Tools, Site Health, Info: `''` (default) for a section of their own, a section key to join one, or `false` for none. See [Site Health](#site-health). |
+| `settings_page` | Whether the group is drawn on the settings screen. Default `true`. `false` keeps it off the screen. See [A group without a panel](#a-group-without-a-panel). |
 
 ### The fields
 
@@ -161,6 +162,17 @@ add_filter(
 ```
 
 The plugin adds the groups at priority 1000, after most add-ons have added their own sections.
+
+## A group without a panel
+
+Some add-ons register a group only to read its configuration with `sc_wpun_setting()`, and show the state and the sources on a screen of their own, with `sc_wpun_setting_source()`. Pass `'settings_page' => false` for such a group:
+
+- The group has no panel, no tab and no "Save settings" button on the settings screen. A tab that only hidden groups ask for does not exist.
+- Values posted for the group are ignored. Nothing is stored and `sc_wpun_settings_group_saved` does not fire for it.
+- `tab`, `tab_label` and `tab_icon` are ignored.
+- Values still resolve from constants, environment variables, sources and the database, and the group still shows in Site Health as `site_health` says.
+- `capability` and `validate_callback` are not changed.
+- A value that is not a bool is dropped with a notice to the developer, and the default applies.
 
 ## Storage and uninstall
 
