@@ -1022,6 +1022,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-group-without-a-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A group without a panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-and-uninstall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2840,6 +2851,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-group-without-a-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A group without a panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-and-uninstall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2976,6 +2998,10 @@
 <td><code>site_health</code></td>
 <td>Where the fields show in Tools, Site Health, Info: <code>''</code> (default) for a section of their own, a section key to join one, or <code>false</code> for none. See <a href="#site-health">Site Health</a>.</td>
 </tr>
+<tr>
+<td><code>settings_page</code></td>
+<td>Whether the group is drawn on the settings screen. Default <code>true</code>. <code>false</code> keeps it off the screen. See <a href="#a-group-without-a-panel">A group without a panel</a>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="the-fields">The fields<a class="headerlink" href="#the-fields" title="Permanent link">&para;</a></h3>
@@ -3053,6 +3079,16 @@
 <span class="x">);</span>
 </code></pre></div>
 <p>The plugin adds the groups at priority 1000, after most add-ons have added their own sections.</p>
+<h2 id="a-group-without-a-panel">A group without a panel<a class="headerlink" href="#a-group-without-a-panel" title="Permanent link">&para;</a></h2>
+<p>Some add-ons register a group only to read its configuration with <code>sc_wpun_setting()</code>, and show the state and the sources on a screen of their own, with <code>sc_wpun_setting_source()</code>. Pass <code>'settings_page' =&gt; false</code> for such a group:</p>
+<ul>
+<li>The group has no panel, no tab and no "Save settings" button on the settings screen. A tab that only hidden groups ask for does not exist.</li>
+<li>Values posted for the group are ignored. Nothing is stored and <code>sc_wpun_settings_group_saved</code> does not fire for it.</li>
+<li><code>tab</code>, <code>tab_label</code> and <code>tab_icon</code> are ignored.</li>
+<li>Values still resolve from constants, environment variables, sources and the database, and the group still shows in Site Health as <code>site_health</code> says.</li>
+<li><code>capability</code> and <code>validate_callback</code> are not changed.</li>
+<li>A value that is not a bool is dropped with a notice to the developer, and the default applies.</li>
+</ul>
 <h2 id="storage-and-uninstall">Storage and uninstall<a class="headerlink" href="#storage-and-uninstall" title="Permanent link">&para;</a></h2>
 <p>The stored values of a group are in the option <code>sc_wpun_settings_&lt;group&gt;</code>: only stored fields, never code-only ones and never a value supplied from configuration. It is a network option when the plugin runs for a network, it is not loaded on every request unless <code>autoload</code> is true, and it goes through <code>sc_wpun_get_options_filter</code> and <code>sc_wpun_put_options_filter</code> like the plugin's other options.</p>
 <p>The plugin cannot tell when an add-on is gone, so it never deletes these options. Remove yours in your <code>uninstall.php</code> with <code>sc_wpun_delete_settings_group( 'acme' )</code>. It works whether or not the group is registered at that moment, and refuses an id that is not a valid group id.</p>
