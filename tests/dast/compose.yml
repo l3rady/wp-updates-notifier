@@ -83,7 +83,7 @@ services:
 
   # OWASP ZAP, driven by the automation plan. Runs as the host user so the reports in security-reports/ are yours.
   zap:
-    image: zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+    image: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     working_dir: /zap
     depends_on:
