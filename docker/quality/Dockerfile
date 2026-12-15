@@ -15,7 +15,7 @@ COPY composer.json composer.lock ./
 COPY src ./src
 RUN composer install --no-interaction --no-progress --no-scripts --prefer-dist --optimize-autoloader
 
-FROM php:8.5-cli@sha256:d5e3f03b94966fd65df52b9819c6dde463003b5a32d032698290a0b37b53bb37 AS phpstan
+FROM php:8.6-cli@sha256:9bc69093cdff73d2dcf12bc34f4c308b8496a27dc3e6a4d0c332877289c6bf13 AS phpstan
 COPY --from=deps /opt/quality /opt/quality
 WORKDIR /app
 ENTRYPOINT ["/opt/quality/vendor/bin/phpstan"]
