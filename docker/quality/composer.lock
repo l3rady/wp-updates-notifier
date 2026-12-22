@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "234e911733ae6c1529eaff5848062221",
+    "content-hash": "dbaf3a019d97d293aabefdc6faf5fb19",
     "packages": [
         {
             "name": "nikic/php-parser",
@@ -114,16 +114,15 @@
                 "issues": "https://github.com/php-stubs/wordpress-stubs/issues",
                 "source": "https://github.com/php-stubs/wordpress-stubs/tree/v7.2.0"
             },
-            "time": "2026-12-08T18:51:28+00:00",
-            "published-time": "2026-12-08T18:55:17+00:00"
+            "time": "2026-12-08T18:51:28+00:00"
         },
         {
             "name": "phpstan/phpstan",
-            "version": "2.3.7",
+            "version": "2.4.0",
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpstan/phpstan/zipball/90c91c2498849ab8cc4e873864bbf1cb2bf6ea12",
-                "reference": "90c91c2498849ab8cc4e873864bbf1cb2bf6ea12",
+                "url": "https://api.github.com/repos/phpstan/phpstan/zipball/ea68c21b4f16a6969196a8c663dcf58e7bae5504",
+                "reference": "ea68c21b4f16a6969196a8c663dcf58e7bae5504",
                 "shasum": ""
             },
             "require": {
@@ -179,25 +178,25 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-19T10:31:11+00:00"
+            "time": "2026-12-04T09:27:29+00:00"
         },
         {
             "name": "shipmonk/dead-code-detector",
-            "version": "1.4.2",
+            "version": "1.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/shipmonk-rnd/dead-code-detector.git",
-                "reference": "431c13453eeb1790e15c8674ad4d6318218849bc"
+                "reference": "a01116beb8c22faae02fb446f8b4b772b83667ba"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/shipmonk-rnd/dead-code-detector/zipball/431c13453eeb1790e15c8674ad4d6318218849bc",
-                "reference": "431c13453eeb1790e15c8674ad4d6318218849bc",
+                "url": "https://api.github.com/repos/shipmonk-rnd/dead-code-detector/zipball/a01116beb8c22faae02fb446f8b4b772b83667ba",
+                "reference": "a01116beb8c22faae02fb446f8b4b772b83667ba",
                 "shasum": ""
             },
             "require": {
                 "php": "^8.1",
-                "phpstan/phpstan": "^2.1.41"
+                "phpstan/phpstan": "^2.3.6"
             },
             "require-dev": {
                 "behat/behat": "^3.14",
@@ -205,8 +204,8 @@
                 "composer/semver": "^3.4",
                 "doctrine/orm": "^2.19 || ^3.0",
                 "editorconfig-checker/editorconfig-checker": "^10.7.0",
-                "ergebnis/composer-normalize": "^2.48.1",
                 "laravel/framework": "^10.0 || ^11.0 || ^12.0",
+                "latte/latte": "^3.0",
                 "nette/application": "^3.1",
                 "nette/component-model": "^3.0",
                 "nette/neon": "^3.4",
@@ -215,6 +214,7 @@
                 "nikic/php-parser": "^5.4.0",
                 "phpat/phpat": "^0.12",
                 "phpbench/phpbench": "^1.2",
+                "phpstan/phpstan-doctrine": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0.16",
                 "phpstan/phpstan-strict-rules": "^2.0.10",
                 "phpstan/phpstan-symfony": "^2.0.15",
@@ -222,6 +222,7 @@
                 "phpunit/phpunit": "^10.5.46",
                 "shipmonk/coding-standard": "^0.3.0",
                 "shipmonk/composer-dependency-analyser": "^1.8.4",
+                "shipmonk/composer-normalizer": "^0.1.0",
                 "shipmonk/coverage-guard": "^1.1.0",
                 "shipmonk/name-collision-detector": "^2.1.1",
                 "shipmonk/phpstan-dev": "^0.1.6",
@@ -266,22 +267,22 @@
             ],
             "support": {
                 "issues": "https://github.com/shipmonk-rnd/dead-code-detector/issues",
-                "source": "https://github.com/shipmonk-rnd/dead-code-detector/tree/1.4.2"
+                "source": "https://github.com/shipmonk-rnd/dead-code-detector/tree/1.6.0"
             },
-            "time": "2026-09-18T07:50:08+00:00"
+            "time": "2026-12-04T14:36:55+00:00"
         },
         {
             "name": "szepeviktor/phpstan-wordpress",
-            "version": "v2.0.4",
+            "version": "v2.0.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/szepeviktor/phpstan-wordpress.git",
-                "reference": "84577e2ea1e4c2a95537fe5ea2ac8e18f4ceab1a"
+                "reference": "44fe496f0e7cae2c11301ddab64077de420321ff"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/szepeviktor/phpstan-wordpress/zipball/84577e2ea1e4c2a95537fe5ea2ac8e18f4ceab1a",
-                "reference": "84577e2ea1e4c2a95537fe5ea2ac8e18f4ceab1a",
+                "url": "https://api.github.com/repos/szepeviktor/phpstan-wordpress/zipball/44fe496f0e7cae2c11301ddab64077de420321ff",
+                "reference": "44fe496f0e7cae2c11301ddab64077de420321ff",
                 "shasum": ""
             },
             "require": {
@@ -297,7 +298,7 @@
                 "phpstan/phpstan-strict-rules": "^2.0",
                 "phpunit/phpunit": "^9.0",
                 "szepeviktor/phpcs-psr-12-neutron-hybrid-ruleset": "^1.0",
-                "wp-coding-standards/wpcs": "3.1.0 as 2.3.0"
+                "wp-coding-standards/wpcs": "3.4.1 as 2.3.0"
             },
             "suggest": {
                 "swissspidy/phpstan-no-private": "Detect usage of internal core functions, classes and methods"
@@ -329,9 +330,9 @@
             ],
             "support": {
                 "issues": "https://github.com/szepeviktor/phpstan-wordpress/issues",
-                "source": "https://github.com/szepeviktor/phpstan-wordpress/tree/v2.0.4"
+                "source": "https://github.com/szepeviktor/phpstan-wordpress/tree/v2.0.5"
             },
-            "time": "2026-05-22T16:22:09+00:00"
+            "time": "2026-11-01T16:23:28+00:00"
         },
         {
             "name": "tomasvotruba/cognitive-complexity",
@@ -413,5 +414,5 @@
     "platform-overrides": {
         "php": "8.3.35"
     },
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
