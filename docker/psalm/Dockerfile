@@ -4,7 +4,7 @@
 # Psalm and the WordPress stubs come from composer.lock in this directory; the base images are pinned by digest.
 # The repository is mounted at /app when it runs (see the psalm service in docker-compose.yml).
 
-FROM composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b AS deps
+FROM composer:2.11.3@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f AS deps
 WORKDIR /opt/psalm
 COPY composer.json composer.lock patch-wpdb-stub.php ./
 RUN composer install --no-interaction --no-progress --no-scripts --prefer-dist --optimize-autoloader \
